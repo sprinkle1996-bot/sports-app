@@ -255,10 +255,7 @@
       white-space: nowrap;
       flex-shrink: 0;
     }
-    .f1-session-tabs button.active {
-      background: var(--surface-2);
-      color: var(--text);
-    }
+    .f1-session-tabs button.active { background: var(--surface-2); color: var(--text); }
     .f1-session-tabs .live-dot { color: var(--live); margin-right: 3px; }
 
     /* F1 Driver Team Tag */
@@ -360,7 +357,8 @@
     .team-row.loser .team-name, .team-row.loser .score { color: var(--text-sec); }
     .rank { font-size: 0.76rem; color: var(--text-sec); font-weight: 700; min-width: 16px; font-variant-numeric: tabular-nums; }
     .record { font-size: 0.76rem; color: var(--text-dim); font-weight: 500; flex-shrink: 0; }
-    .score { font-size: 1.3rem; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; padding-left: 8px; }
+    .score { font-size: 1.3rem; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; padding-left: 8px; white-space: nowrap; }
+    .score.score-long { font-size: 0.98rem; }
     .pos { font-weight: 700; color: var(--text-sec); width: 28px; display: inline-block; flex-shrink: 0; font-variant-numeric: tabular-nums; }
     .star-btn { background: transparent; border: none; padding: 2px; font-size: 1rem; line-height: 1; color: #48484a; cursor: pointer; }
     .star-btn.starred { color: var(--gold); }
@@ -468,16 +466,16 @@
     .bracket-name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .bracket-rec { font-size: 0.72rem; color: var(--text-dim); font-variant-numeric: tabular-nums; flex-shrink: 0; }
 
-    /* In-App Recap Reader */
+    /* In-App Recap & News Reader */
     .recap-card { background: #111113; border: 1px solid var(--border); border-radius: 14px; overflow: hidden; }
     .recap-hero { width: 100%; max-height: 210px; object-fit: cover; display: block; }
     .recap-inner { padding: 14px; }
     .recap-headline { font-size: 1.08rem; font-weight: 800; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 6px; color: #ffffff; }
     .recap-meta { font-size: 0.74rem; color: var(--text-sec); margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
-    .recap-story { font-size: 0.88rem; line-height: 1.58; color: #e5e5ea; }
-    .recap-story p { margin: 0 0 12px; }
+    .recap-story { font-size: 0.9rem; line-height: 1.62; color: #e5e5ea; }
+    .recap-story p { margin: 0 0 13px; }
     .recap-story p:last-child { margin-bottom: 0; }
-    .recap-story h2, .recap-story h3 { font-size: 0.96rem; font-weight: 700; color: #fff; margin: 14px 0 6px; }
+    .recap-story h2, .recap-story h3 { font-size: 0.98rem; font-weight: 700; color: #fff; margin: 16px 0 8px; }
     .recap-story a { color: #64d2ff; text-decoration: none; }
     .recap-story ul { padding-left: 18px; margin: 0 0 12px; }
 
@@ -557,13 +555,13 @@
     }
     .player-link-btn:active { opacity: 0.65; }
 
-    /* In-App Player Season Stats Sheet (Modal) */
+    /* Shared In-App Bottom Sheet Modal (Player Stats & News Reader) */
     .player-modal-backdrop {
       display: none;
       position: fixed;
       inset: 0;
       z-index: 100;
-      background: rgba(0, 0, 0, 0.72);
+      background: rgba(0, 0, 0, 0.74);
       backdrop-filter: blur(8px);
       -webkit-backdrop-filter: blur(8px);
       align-items: flex-end;
@@ -573,8 +571,8 @@
     .player-modal-backdrop.open { display: flex; }
     .player-modal {
       width: 100%;
-      max-width: 620px;
-      max-height: 82vh;
+      max-width: 640px;
+      max-height: 86vh;
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 22px;
@@ -602,7 +600,7 @@
       border: 1px solid var(--border);
       flex-shrink: 0;
     }
-    .player-modal-name { font-size: 1.08rem; font-weight: 800; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .player-modal-name { font-size: 1.05rem; font-weight: 800; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .player-modal-sub { font-size: 0.78rem; color: var(--text-sec); font-weight: 600; margin-top: 2px; }
     .player-modal-close {
       background: var(--surface-2);
@@ -616,13 +614,27 @@
       cursor: pointer;
       flex-shrink: 0;
     }
-    .player-modal-body { padding: 14px 16px 18px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+    .player-modal-body { padding: 14px 16px 20px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
     .pstat-section-title { font-size: 0.72rem; font-weight: 800; color: var(--text-sec); text-transform: uppercase; letter-spacing: 0.05em; margin: 14px 0 8px; }
     .pstat-section-title:first-child { margin-top: 0; }
     .pstat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; margin-bottom: 10px; }
     .pstat-tile { background: #111113; border: 1px solid var(--border); border-radius: 12px; padding: 10px 8px; text-align: center; }
     .pstat-val { font-size: 1.05rem; font-weight: 800; color: #ffffff; font-variant-numeric: tabular-nums; }
     .pstat-lbl { font-size: 0.68rem; font-weight: 700; color: var(--text-sec); margin-top: 3px; text-transform: uppercase; }
+
+    .news-reader-hero { width: 100%; max-height: 220px; object-fit: cover; border-radius: 12px; margin-bottom: 12px; display: block; }
+    .news-reader-headline { font-size: 1.15rem; font-weight: 800; line-height: 1.3; letter-spacing: -0.015em; margin: 0 0 10px; color: #ffffff; }
+    .news-reader-status { font-size: 0.76rem; color: var(--text-sec); margin: 10px 0 0; font-style: italic; }
+    .news-reader-source-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      margin-top: 14px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: #64d2ff;
+      text-decoration: none;
+    }
 
     /* Highlights, X & YouTube Auto-Embeds */
     .x-section-title { font-size: 0.72rem; font-weight: 800; color: var(--text-sec); text-transform: uppercase; letter-spacing: 0.04em; margin: 12px 0 8px; }
@@ -726,7 +738,7 @@
     .st-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
     /* News Cards */
-    .news-card { display: block; text-decoration: none; color: inherit; padding: 0; overflow: hidden; }
+    .news-card { display: block; text-decoration: none; color: inherit; padding: 0; overflow: hidden; cursor: pointer; }
     .news-card img { width: 100%; max-height: 200px; object-fit: cover; display: block; }
     .news-body { padding: 14px 16px; }
     .news-headline { font-size: 1.02rem; font-weight: 700; margin: 0 0 6px 0; line-height: 1.3; letter-spacing: -0.01em; }
@@ -835,6 +847,20 @@
       <div class="player-modal-body" id="pm-body">
         <div class="empty" style="padding:24px 0;">Loading season stats...</div>
       </div>
+    </div>
+  </div>
+
+  <!-- In-App News Article Reader Sheet -->
+  <div class="player-modal-backdrop" id="news-modal-backdrop" onclick="if (event.target === this) window.__closeNewsModal()">
+    <div class="player-modal" role="dialog" aria-modal="true" aria-labelledby="nm-source">
+      <div class="player-modal-header">
+        <div style="min-width:0;">
+          <div class="player-modal-name" id="nm-source">Article</div>
+          <div class="player-modal-sub" id="nm-meta"></div>
+        </div>
+        <button type="button" class="player-modal-close" onclick="window.__closeNewsModal()" aria-label="Close">✕</button>
+      </div>
+      <div class="player-modal-body" id="nm-body"></div>
     </div>
   </div>
 
@@ -1022,6 +1048,17 @@
           { source: "CBS Sports", url: "https://www.cbssports.com/rss/headlines/mlb/" },
           { source: "Yahoo Sports", url: "https://sports.yahoo.com/mlb/rss.xml" }
         ]
+      },
+      {
+        path: "cricket/8048", label: "IPL", type: "team",
+        subreddit: "IPL",
+        ytChannels: [
+          { name: "ESPNcricinfo", id: "UCkBY0aHJP9BwjZLDYxAQrKg" }
+        ],
+        rss: [
+          { source: "ESPNcricinfo", url: "https://www.espncricinfo.com/rss/content/story/feeds/6.xml" },
+          { source: "BBC Sport", url: "https://feeds.bbci.co.uk/sport/cricket/rss.xml" }
+        ]
       }
     ];
 
@@ -1070,7 +1107,7 @@
       let liveQuery = "";
       let postQuery = "";
 
-      if (leaguePath.startsWith("soccer/")) {
+      if (leaguePath.startsWith("soccer/") || leaguePath.startsWith("cricket/")) {
         liveLabel = "Match Thread"; postLabel = "Post-Match";
         liveQuery = `Match Thread ${awayName} ${homeName}`;
         postQuery = `Post Match Thread ${awayName} ${homeName}`;
@@ -1125,7 +1162,8 @@
       { match: ["nfl+"], url: "https://www.nfl.com/plus/" },
       { match: ["nba league pass"], url: "https://www.nba.com/watch/league-pass-stream" },
       { match: ["hulu"], url: "https://www.hulu.com/hub/sports" },
-      { match: ["roku"], url: "https://therokuchannel.roku.com/" }
+      { match: ["roku"], url: "https://therokuchannel.roku.com/" },
+      { match: ["willow"], url: "https://www.willow.tv/" }
     ];
 
     function resolveWatchLink(channelName) {
@@ -1244,7 +1282,17 @@
         "chelsea": "ChelseaFC",
         "man utd": "ManUtd",
         "real madrid": "realmadrid",
-        "barcelona": "FCBarcelona"
+        "barcelona": "FCBarcelona",
+        "mumbai indians": "mipaltan",
+        "chennai super kings": "ChennaiIPL",
+        "royal challengers": "RCBTweets",
+        "kolkata knight riders": "KKRiders",
+        "sunrisers hyderabad": "SunRisers",
+        "delhi capitals": "DelhiCapitals",
+        "rajasthan royals": "rajasthanroyals",
+        "punjab kings": "PunjabKingsIPL",
+        "gujarat titans": "gujarat_titans",
+        "lucknow super giants": "LucknowIPL"
       };
       for (const [k, handle] of Object.entries(map)) {
         if (name.includes(k)) return handle;
@@ -1280,12 +1328,18 @@
     const pmSubEl = document.getElementById("pm-sub");
     const pmBodyEl = document.getElementById("pm-body");
 
+    const newsModalBackdropEl = document.getElementById("news-modal-backdrop");
+    const nmSourceEl = document.getElementById("nm-source");
+    const nmMetaEl = document.getElementById("nm-meta");
+    const nmBodyEl = document.getElementById("nm-body");
+
     const summaryCache = new Map();
     const standingsCache = new Map();
     const standingsRawCache = new Map();
     const cfbRankingsCache = new Map();
     const ytChannelCache = new Map();
     const playerStatsCache = new Map();
+    const articleBodyCache = new Map();
     const openDrawers = new Map();
     const selectedF1Sessions = new Map();
 
@@ -1340,7 +1394,86 @@
     let lastEvents = [];
     let lastCombinedData = [];
     let lastNewsArticles = [];
+    let displayedNewsArticles = [];
     let lastCombinedStandings = [];
+
+    /* ---------- IN-APP NEWS ARTICLE READER ---------- */
+    window.__closeNewsModal = function() {
+      newsModalBackdropEl.classList.remove("open");
+    };
+
+    function extractReadableParagraphs(htmlText) {
+      const doc = new DOMParser().parseFromString(htmlText, "text/html");
+      doc.querySelectorAll("script, style, nav, header, footer, aside, form, iframe, noscript").forEach(el => el.remove());
+      const root = doc.querySelector("article") || doc.querySelector("main") || doc.body;
+      const paras = Array.from(root.querySelectorAll("p"))
+        .map(p => (p.textContent || "").replace(/\s+/g, " ").trim())
+        .filter(t => t.length >= 45 && !/^(subscribe|sign up|cookie|advertisement|copyright|all rights reserved)/i.test(t));
+
+      const unique = [];
+      const seen = new Set();
+      for (const p of paras) {
+        if (!seen.has(p)) {
+          seen.add(p);
+          unique.push(p);
+        }
+        if (unique.length >= 20) break;
+      }
+      return unique;
+    }
+
+    window.__openNewsModal = async function(idx) {
+      const article = displayedNewsArticles[Number(idx)];
+      if (!article) return;
+
+      nmSourceEl.textContent = article.source || "News";
+      const timeAgo = formatTimeAgo(article.pubDate);
+      nmMetaEl.textContent = [article.leagueLabel, timeAgo].filter(Boolean).join(" · ");
+
+      const rssHtml = sanitizeRecapHtml(article.contentHtml || "");
+      const rssPlainLen = stripHtml(rssHtml).length;
+      const fallbackText = article.description || "";
+
+      const renderBody = (storyHtml, statusMsg = "") => `
+        ${article.image ? `<img class="news-reader-hero" src="${escapeHtml(article.image)}" alt="" />` : ""}
+        <h3 class="news-reader-headline">${escapeHtml(article.title || "Untitled")}</h3>
+        <div class="recap-story">${storyHtml || `<p>${escapeHtml(fallbackText)}</p>`}</div>
+        ${statusMsg ? `<div class="news-reader-status">${escapeHtml(statusMsg)}</div>` : ""}
+        ${article.link ? `<a class="news-reader-source-link" href="${escapeHtml(article.link)}" target="_blank" rel="noopener noreferrer">View original on ${escapeHtml(article.source || "source")} ↗</a>` : ""}
+      `;
+
+      newsModalBackdropEl.classList.add("open");
+
+      if (article.link && articleBodyCache.has(article.link)) {
+        nmBodyEl.innerHTML = renderBody(articleBodyCache.get(article.link));
+        return;
+      }
+
+      const needsFullFetch = Boolean(article.link && rssPlainLen < 450);
+      nmBodyEl.innerHTML = renderBody(rssHtml, needsFullFetch ? "Loading full article..." : "");
+
+      if (!needsFullFetch) return;
+
+      try {
+        const res = await fetch(`https://api.allorigins.win/get?url=${encodeURIComponent(article.link)}`);
+        if (!res.ok) throw new Error("fetch failed");
+        const data = await res.json();
+        const paragraphs = extractReadableParagraphs(data.contents || "");
+        if (paragraphs.length >= 2) {
+          const fullHtml = paragraphs.map(p => `<p>${escapeHtml(p)}</p>`).join("");
+          articleBodyCache.set(article.link, fullHtml);
+          if (newsModalBackdropEl.classList.contains("open")) {
+            nmBodyEl.innerHTML = renderBody(fullHtml);
+          }
+        } else if (newsModalBackdropEl.classList.contains("open")) {
+          nmBodyEl.innerHTML = renderBody(rssHtml);
+        }
+      } catch {
+        if (newsModalBackdropEl.classList.contains("open")) {
+          nmBodyEl.innerHTML = renderBody(rssHtml);
+        }
+      }
+    };
 
     /* ---------- F1 SESSION SWITCHER ---------- */
     function getF1SessionLabel(comp, idx) {
@@ -1911,6 +2044,13 @@
         { keys: ["cupPoints", "points", "fedexCupPoints"], label: "PTS" },
         { keys: ["wins"], label: "W" }, { keys: ["topTen", "top10"], label: "T10" },
         { keys: ["events"], label: "EVTS" }
+      ],
+      "cricket/8048": [
+        { keys: ["matchesPlayed", "gamesPlayed", "played"], label: "M" },
+        { keys: ["wins", "matchesWon"], label: "W" },
+        { keys: ["losses", "matchesLost"], label: "L" },
+        { keys: ["netrr", "netRunRate", "nrr"], label: "NRR" },
+        { keys: ["points", "matchPoints"], label: "PTS" }
       ]
     };
 
@@ -2820,10 +2960,12 @@
         const rankNum = c?.curatedRank?.current;
         const rankHtml = rankNum && rankNum <= 25 ? `<span class="rank">${rankNum}</span>` : "";
         const teamId = c?.team?.id || "";
-        const shortName = c?.team?.shortDisplayName || "TBD";
+        const shortName = c?.team?.shortDisplayName || c?.team?.displayName || "TBD";
         const fullName = c?.team?.displayName || shortName;
         const isLoser = isFinal && c?.winner === false;
         const hasPoss = possTeamId && teamId && String(teamId) === possTeamId;
+        const scoreVal = String(c?.score ?? "-");
+        const isLongScore = scoreVal.length > 5;
         return `
           <div class="team-row ${isLoser ? "loser" : ""}">
             <div class="team-info">
@@ -2842,7 +2984,7 @@
               ${hasPoss ? `<span class="poss-ball" title="Possession">🏈</span>` : ""}
               <span class="record">${escapeHtml(c?.records?.[0]?.summary || "")}</span>
             </div>
-            <div class="score">${escapeHtml(c?.score ?? "-")}</div>
+            <div class="score ${isLongScore ? "score-long" : ""}">${escapeHtml(scoreVal)}</div>
           </div>
         `;
       };
@@ -3113,7 +3255,7 @@
       renderCombinedScoreboard();
     }
 
-    /* ---------- MULTI-SOURCE RSS NEWS ---------- */
+    /* ---------- MULTI-SOURCE RSS NEWS (OPENS IN-APP) ---------- */
     async function fetchRssFeed(feed, leagueLabel) {
       const apiUrl = `https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(feed.url)}`;
       const res = await fetch(apiUrl);
@@ -3124,6 +3266,7 @@
         .map(item => ({
           title: stripHtml(item.title),
           description: stripHtml(item.description).slice(0, 180),
+          contentHtml: item.content || item.description || "",
           link: item.link,
           pubDate: item.pubDate,
           image: item.thumbnail || item.enclosure?.link || "",
@@ -3133,10 +3276,10 @@
         .filter(item => !isGamblingAd(item));
     }
 
-    function renderNewsCard(article, showLeaguePill = false) {
+    function renderNewsCard(article, idx, showLeaguePill = false) {
       const timeAgo = formatTimeAgo(article.pubDate);
       return `
-        <a class="news-card" href="${escapeHtml(article.link || "#")}" target="_blank" rel="noopener noreferrer">
+        <div class="news-card" role="button" tabindex="0" onclick="window.__openNewsModal(${idx})">
           ${article.image ? `<img src="${escapeHtml(article.image)}" alt="" loading="lazy" />` : ""}
           <div class="news-body">
             <div class="news-headline">${escapeHtml(article.title || "Untitled")}</div>
@@ -3147,7 +3290,7 @@
               <span>${escapeHtml(timeAgo)}</span>
             </div>
           </div>
-        </a>
+        </div>
       `;
     }
 
@@ -3155,8 +3298,9 @@
       const filtered = searchQuery
         ? lastNewsArticles.filter(a => matchesSearch(`${a.title} ${a.description} ${a.source} ${a.leagueLabel}`))
         : lastNewsArticles;
-      contentEl.innerHTML = filtered.length
-        ? filtered.slice(0, 30).map(a => renderNewsCard(a, showLeaguePill)).join("")
+      displayedNewsArticles = filtered.slice(0, 30);
+      contentEl.innerHTML = displayedNewsArticles.length
+        ? displayedNewsArticles.map((a, idx) => renderNewsCard(a, idx, showLeaguePill)).join("")
         : `<div class="empty">${searchQuery ? `No headlines matched "${escapeHtml(searchQuery)}".` : "No clean news stories available right now."}</div>`;
     }
 
@@ -3380,6 +3524,7 @@
       refreshBtnEl.classList.add("spinning");
       ytChannelCache.clear();
       playerStatsCache.clear();
+      articleBodyCache.clear();
       try {
         await loadCurrentView(true);
       } finally {
