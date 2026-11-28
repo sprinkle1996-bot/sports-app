@@ -35,9 +35,25 @@
       margin: 0;
       padding: 0 0 40px;
       -webkit-font-smoothing: antialiased;
+      overscroll-behavior-y: contain;
     }
 
     .app-shell { max-width: 680px; margin: 0 auto; }
+
+    /* Pull-to-Refresh Indicator */
+    .ptr-indicator {
+      height: 0;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--text-sec);
+      transition: height 0.18s ease;
+    }
+    .ptr-indicator.ready { color: var(--accent); }
+    .ptr-indicator.refreshing { color: var(--text); }
 
     /* Frosted Sticky Header */
     .sticky-header {
@@ -762,6 +778,8 @@
       <div class="controls" id="league-buttons"></div>
     </div>
 
+    <div class="ptr-indicator" id="ptr-indicator">↓ Pull to refresh</div>
+
     <div class="main">
       <div class="fav-panel" id="fav-panel">
         <div class="fav-panel-title" id="fav-panel-title">Pinned</div>
@@ -1321,6 +1339,7 @@
     const searchInputEl = document.getElementById("search-input");
     const searchClearEl = document.getElementById("search-clear");
     const refreshBtnEl = document.getElementById("refresh-btn");
+    const ptrIndicatorEl = document.getElementById("ptr-indicator");
 
     const playerModalBackdropEl = document.getElementById("player-modal-backdrop");
     const pmAvatarEl = document.getElementById("pm-avatar");
@@ -2481,7 +2500,7 @@
       `;
     }
 
-    /* ---------- FOOTBALL FIELD & DRIVE VISUALIZER ---------- */
+    /* ---------- FOOTBALL FIELD & DRIVE VISUALIZER (TEAM-COLORED TRAIL) ---------- */
     function renderFieldHtml(data) {
       const drives = data.drives || {};
       const activeDrive = drives.current || (drives.previous?.length ? drives.previous[drives.previous.length - 1] : null);
@@ -2502,6 +2521,7 @@
       const possTeam = activeDrive.team || {};
       const possAbbr = possTeam.abbreviation || "";
       const isAwayPoss = possAbbr && possAbbr === awayAbbr;
+      const possColor = isAwayPoss ? awayColor : homeColor;
 
       const plays = activeDrive.plays || [];
       const lastPlay = plays[plays.length - 1] || {};
@@ -2545,7 +2565,7 @@
         <div class="field-card">
           <div class="field-header">
             <span class="field-poss">
-              <span class="field-poss-dot"></span>
+              <span class="field-poss-dot" style="background:${escapeHtml(possColor)};"></span>
               ${escapeHtml(possTeam.shortDisplayName || possTeam.displayName || possAbbr || "Drive")} ${isCurrent ? "Ball" : "Last Drive"}
             </span>
             <span class="field-situation">${escapeHtml(situationText)}</span>
@@ -2559,10 +2579,10 @@
               ${stripesSvg}
               <line x1="10" y1="4" x2="10" y2="42" stroke="#ffffff" stroke-width="0.6" />
               <line x1="110" y1="4" x2="110" y2="42" stroke="#ffffff" stroke-width="0.6" />
-              ${trailW > 0.5 ? `<rect x="${trailX}" y="18" width="${trailW}" height="10" fill="rgba(10, 132, 255, 0.45)" rx="1.5" />` : ""}
+              ${trailW > 0.5 ? `<rect x="${trailX}" y="18" width="${trailW}" height="10" fill="${escapeHtml(possColor)}" fill-opacity="0.65" rx="1.5" />` : ""}
               ${fdX !== null && isCurrent ? `<line x1="${fdX}" y1="4" x2="${fdX}" y2="42" stroke="#ffd60a" stroke-width="1" />` : ""}
-              <line x1="${ballX}" y1="4" x2="${ballX}" y2="42" stroke="#0a84ff" stroke-width="0.9" />
-              <circle cx="${ballX}" cy="23" r="3.4" fill="#ffffff" stroke="#0a84ff" stroke-width="1" />
+              <line x1="${ballX}" y1="4" x2="${ballX}" y2="42" stroke="${escapeHtml(possColor)}" stroke-width="0.9" />
+              <circle cx="${ballX}" cy="23" r="3.4" fill="#ffffff" stroke="${escapeHtml(possColor)}" stroke-width="1" />
               <ellipse cx="${ballX}" cy="23" rx="2" ry="1.2" fill="#8b4513" />
             </svg>
           </div>
@@ -3387,6 +3407,71 @@
       }
     }
 
+    async function triggerManualRefresh() {
+      refreshBtnEl.classList.add("spinning");
+      ytChannelCache.clear();
+      playerStatsCache.clear();
+      articleBodyCache.clear();
+      try {
+        await loadCurrentView(true);
+      } finally {
+        refreshBtnEl.classList.remove("spinning");
+      }
+    }
+
+    /* ---------- PULL-TO-REFRESH (WORKS IN iOS HOME SCREEN MODE) ---------- */
+    (function setupPullToRefresh() {
+      let startY = 0;
+      let pulling = false;
+      let triggered = false;
+      const THRESHOLD = 58;
+
+      document.addEventListener("touchstart", (e) => {
+        if (window.scrollY > 0) return;
+        if (playerModalBackdropEl.classList.contains("open") || newsModalBackdropEl.classList.contains("open")) return;
+        startY = e.touches[0].clientY;
+        pulling = true;
+        triggered = false;
+        ptrIndicatorEl.style.transition = "none";
+      }, { passive: true });
+
+      document.addEventListener("touchmove", (e) => {
+        if (!pulling) return;
+        const delta = e.touches[0].clientY - startY;
+        if (delta <= 0 || window.scrollY > 0) {
+          pulling = false;
+          ptrIndicatorEl.style.height = "0px";
+          return;
+        }
+        const height = Math.min(delta * 0.55, 68);
+        ptrIndicatorEl.style.height = `${height}px`;
+        if (height >= THRESHOLD) {
+          triggered = true;
+          ptrIndicatorEl.classList.add("ready");
+          ptrIndicatorEl.textContent = "↻ Release to refresh";
+        } else {
+          triggered = false;
+          ptrIndicatorEl.classList.remove("ready");
+          ptrIndicatorEl.textContent = "↓ Pull to refresh";
+        }
+      }, { passive: true });
+
+      document.addEventListener("touchend", async () => {
+        if (!pulling) return;
+        pulling = false;
+        ptrIndicatorEl.style.transition = "height 0.18s ease";
+        if (triggered) {
+          ptrIndicatorEl.classList.remove("ready");
+          ptrIndicatorEl.classList.add("refreshing");
+          ptrIndicatorEl.style.height = "44px";
+          ptrIndicatorEl.textContent = "Refreshing...";
+          await triggerManualRefresh();
+          ptrIndicatorEl.classList.remove("refreshing");
+        }
+        ptrIndicatorEl.style.height = "0px";
+      }, { passive: true });
+    })();
+
     /* ---------- EVENT LISTENERS ---------- */
     searchInputEl.addEventListener("input", (e) => {
       searchQuery = e.target.value.trim().toLowerCase();
@@ -3520,27 +3605,17 @@
       if (cardEl) toggleBoxScore(cardEl);
     });
 
-    refreshBtnEl.addEventListener("click", async () => {
-      refreshBtnEl.classList.add("spinning");
-      ytChannelCache.clear();
-      playerStatsCache.clear();
-      articleBodyCache.clear();
-      try {
-        await loadCurrentView(true);
-      } finally {
-        refreshBtnEl.classList.remove("spinning");
-      }
-    });
+    refreshBtnEl.addEventListener("click", () => triggerManualRefresh());
 
     buildNavigation();
     loadCurrentView(false);
     setInterval(() => {
-  if (document.hidden) return;
-  if (currentView === "scores" && dateMode === "today") {
-    if (currentLeague === "my-teams") loadCombinedScores(true);
-    else loadScores(true);
-  }
-}, 30000);
+      if (document.hidden) return;
+      if (currentView === "scores" && dateMode === "today") {
+        if (currentLeague === "my-teams") loadCombinedScores(true);
+        else loadScores(true);
+      }
+    }, 30000);
   </script>
 </body>
 </html>
