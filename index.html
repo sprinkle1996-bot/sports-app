@@ -2964,7 +2964,7 @@
         const fullName = c?.team?.displayName || shortName;
         const isLoser = isFinal && c?.winner === false;
         const hasPoss = possTeamId && teamId && String(teamId) === possTeamId;
-        const scoreVal = String(c?.score ?? "-");
+        const scoreVal = state === "pre" ? "-" : String(c?.score ?? "-");
         const isLongScore = scoreVal.length > 5;
         return `
           <div class="team-row ${isLoser ? "loser" : ""}">
