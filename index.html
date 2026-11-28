@@ -3535,11 +3535,12 @@
     buildNavigation();
     loadCurrentView(false);
     setInterval(() => {
-      if (currentView === "scores" && dateMode === "today") {
-        if (currentLeague === "my-teams") loadCombinedScores(true);
-        else loadScores(true);
-      }
-    }, 60000);
+  if (document.hidden) return;
+  if (currentView === "scores" && dateMode === "today") {
+    if (currentLeague === "my-teams") loadCombinedScores(true);
+    else loadScores(true);
+  }
+}, 30000);
   </script>
 </body>
 </html>
