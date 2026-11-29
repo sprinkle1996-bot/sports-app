@@ -3762,10 +3762,18 @@
 
     refreshBtnEl.addEventListener("click", () => triggerManualRefresh());
 
+    function isWatchingVideo() {
+      const hasPlayingVideo = Array.from(document.querySelectorAll("video")).some(v => !v.paused && !v.ended);
+      const hasOpenYouTube = Boolean(document.querySelector(".yt-iframe-wrap iframe"));
+      const onClipsTab = Array.from(openDrawers.values()).some(s => s.tab === "highlights");
+      const inFullscreen = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+      return hasPlayingVideo || hasOpenYouTube || onClipsTab || inFullscreen;
+    }
+
     buildNavigation();
     loadCurrentView(false);
     setInterval(() => {
-      if (document.hidden) return;
+      if (document.hidden || isWatchingVideo()) return;
       if (currentView === "scores" && dateMode === "today") {
         if (currentLeague === "my-teams") loadCombinedScores(true);
         else loadScores(true);
