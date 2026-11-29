@@ -3606,6 +3606,7 @@
       ytChannelCache.clear();
       playerStatsCache.clear();
       articleBodyCache.clear();
+      lastRefreshAt = Date.now();
       try {
         await loadCurrentView(true);
       } finally {
@@ -3689,6 +3690,7 @@
       selectedStandingsGroup = "all";
       openDrawers.clear();
       lastEvents = [];
+      lastRefreshAt = Date.now();
       loadCurrentView(false);
     });
 
@@ -3809,15 +3811,32 @@
       return hasPlayingVideo || hasOpenYouTube || onClipsTab || inFullscreen;
     }
 
-    buildNavigation();
-    loadCurrentView(false);
-    setInterval(() => {
+    let lastRefreshAt = 0;
+
+    function refreshTodayScoresIfReady(minGapMs = 0) {
       if (document.hidden || isWatchingVideo()) return;
-      if (currentView === "scores" && dateMode === "today") {
-        if (currentLeague === "my-teams") loadCombinedScores(true);
-        else loadScores(true);
-      }
-    }, 30000);
+      if (currentView !== "scores" || dateMode !== "today") return;
+      const now = Date.now();
+      if (now - lastRefreshAt < minGapMs) return;
+      lastRefreshAt = now;
+      if (currentLeague === "my-teams") loadCombinedScores(true);
+      else loadScores(true);
+    }
+
+    buildNavigation();
+    lastRefreshAt = Date.now();
+    loadCurrentView(false);
+
+    // Refresh immediately when returning to the app (with 15s cooldown)
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) refreshTodayScoresIfReady(15000);
+    });
+    window.addEventListener("pageshow", (e) => {
+      if (e.persisted) refreshTodayScoresIfReady(15000);
+    });
+
+    // Keep 30-second background refresh while open
+    setInterval(() => refreshTodayScoresIfReady(25000), 30000);
   </script>
 </body>
 </html>
