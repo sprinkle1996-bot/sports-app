@@ -421,7 +421,7 @@
       flex-wrap: wrap;
     }
     .watch-list { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-    .watch-pill, .reddit-pill {
+    .watch-pill, .reddit-pill, .dk-pill {
       display: inline-flex;
       align-items: center;
       gap: 4px;
@@ -436,6 +436,7 @@
     .watch-pill.yttv { background: rgba(255, 69, 58, 0.16); color: #ff6961; }
     .watch-pill.stream { background: rgba(10, 132, 255, 0.18); color: #64d2ff; }
     .reddit-pill { background: rgba(255, 87, 0, 0.15); color: #ff8c52; }
+    .dk-pill { background: rgba(48, 209, 88, 0.16); color: #30d158; }
     .tap-hint { font-size: 0.74rem; font-weight: 600; color: var(--text-dim); margin-left: auto; }
 
     /* Box Score Drawer */
@@ -1025,6 +1026,20 @@
       "soccer/uefa.champions"
     ]);
 
+    const DK_LEAGUE_URLS = {
+      "football/college-football": "https://sportsbook.draftkings.com/leagues/football/ncaaf",
+      "basketball/mens-college-basketball": "https://sportsbook.draftkings.com/leagues/basketball/ncaab",
+      "football/nfl": "https://sportsbook.draftkings.com/leagues/football/nfl",
+      "soccer/eng.1": "https://sportsbook.draftkings.com/leagues/soccer/england---premier-league",
+      "soccer/uefa.champions": "https://sportsbook.draftkings.com/leagues/soccer/uefa-champions-league",
+      "racing/f1": "https://sportsbook.draftkings.com/leagues/motorsports/formula-1",
+      "golf/pga": "https://sportsbook.draftkings.com/leagues/golf/pga-tour",
+      "hockey/nhl": "https://sportsbook.draftkings.com/leagues/hockey/nhl",
+      "basketball/nba": "https://sportsbook.draftkings.com/leagues/basketball/nba",
+      "baseball/mlb": "https://sportsbook.draftkings.com/leagues/baseball/mlb",
+      "cricket/8048": "https://sportsbook.draftkings.com/leagues/cricket/indian-premier-league"
+    };
+
     const LEAGUES = [
       {
         path: "football/college-football", label: "CFB", type: "team",
@@ -1185,6 +1200,28 @@
         if (entry.match.some(m => lower.includes(m))) return entry.team;
       }
       return "";
+    }
+
+    /* ---------- DRAFTKINGS DIRECT-TO-GAME / LEAGUE LINK ---------- */
+    function renderDraftKingsPill(comp, leaguePath, state) {
+      if (state === "post") return "";
+      const odds = comp?.odds?.[0];
+      let url = "";
+      const candidates = [
+        odds?.link?.href,
+        typeof odds?.link === "string" ? odds.link : "",
+        odds?.url,
+        odds?.provider?.url
+      ];
+      for (const c of candidates) {
+        if (c && typeof c === "string" && c.toLowerCase().includes("draftkings.com")) {
+          url = c;
+          break;
+        }
+      }
+      if (!url) url = DK_LEAGUE_URLS[leaguePath] || "";
+      if (!url) return "";
+      return `<a class="dk-pill" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">👑 DraftKings</a>`;
     }
 
     /* ---------- REDDIT GAME & POST-GAME THREAD LINKS ---------- */
@@ -3114,6 +3151,7 @@
 
       const leagueLabel = leagueMap[leaguePath]?.label || "";
       const watchHtml = renderWatchPills(comp);
+      const dkHtml = renderDraftKingsPill(comp, leaguePath, state);
       const redditHtml = renderRedditPills(
         leaguePath,
         away?.team?.shortDisplayName || away?.team?.abbreviation || "",
@@ -3180,7 +3218,7 @@
             ${renderTeam(home, homeFav)}
             ${oddsHtml}
             <div class="card-footer">
-              <div class="watch-list">${watchHtml}${redditHtml}</div>
+              <div class="watch-list">${watchHtml}${dkHtml}${redditHtml}</div>
               <div class="tap-hint">${isFinal ? "Recap & Stats ▾" : "Details ▾"}</div>
             </div>
             <div class="box-drawer ${drawerOpenClass}">${drawerInnerHtml}</div>
@@ -3225,6 +3263,7 @@
       const statusText = comp?.status?.type?.shortDetail || event.status?.type?.shortDetail || "";
       const isLive = state === "in";
       const watchHtml = renderWatchPills(comp);
+      const dkHtml = renderDraftKingsPill(comp, leaguePath, state);
       const redditHtml = renderRedditPills(leaguePath, "", "", event.shortName || event.name || "");
 
       const eventMatches = matchesSearch(event.name || event.shortName || "");
@@ -3279,7 +3318,7 @@
               ${pinnedItems.length > 0 && !onlyPinned ? `<span class="pinned-badge">★ ${pinnedItems.length} PINNED</span>` : ""}
             </div>
             ${rowsHtml}
-            ${(watchHtml || redditHtml) ? `<div class="card-footer"><div class="watch-list">${watchHtml}${redditHtml}</div></div>` : ""}
+            ${(watchHtml || dkHtml || redditHtml) ? `<div class="card-footer"><div class="watch-list">${watchHtml}${dkHtml}${redditHtml}</div></div>` : ""}
           </div>
         `
       };
@@ -3740,7 +3779,7 @@
     });
 
     contentEl.addEventListener("click", (e) => {
-      if (e.target.closest(".watch-pill") || e.target.closest(".reddit-pill") || e.target.closest("a.x-action-btn") || e.target.closest(".recap-story a")) return;
+      if (e.target.closest(".watch-pill") || e.target.closest(".dk-pill") || e.target.closest(".reddit-pill") || e.target.closest("a.x-action-btn") || e.target.closest(".recap-story a")) return;
 
       const starBtn = e.target.closest(".star-btn");
       if (starBtn) {
