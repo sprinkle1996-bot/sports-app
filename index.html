@@ -500,6 +500,16 @@
     .reddit-pill { background: rgba(255, 87, 0, 0.15); color: #ff8c52; }
     .dk-pill { background: rgba(48, 209, 88, 0.16); color: #30d158; }
     .tap-hint { font-size: 0.74rem; font-weight: 600; color: var(--text-dim); margin-left: auto; }
+    .lb-recap-btn {
+      background: transparent;
+      border: none;
+      padding: 2px 0;
+      font-size: 0.74rem;
+      font-weight: 600;
+      color: #64d2ff;
+      cursor: pointer;
+      margin-left: auto;
+    }
 
     /* Box Score Drawer */
     .box-drawer {
@@ -631,6 +641,16 @@
     .recap-story h2, .recap-story h3 { font-size: 0.98rem; font-weight: 700; color: #fff; margin: 16px 0 8px; }
     .recap-story a { color: #64d2ff; text-decoration: none; }
     .recap-story ul { padding-left: 18px; margin: 0 0 12px; }
+    .recap-ext-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      margin-top: 12px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      color: #64d2ff;
+      text-decoration: none;
+    }
 
     /* Football Field Visualizer */
     .field-card { background: #111113; border: 1px solid var(--border); border-radius: 14px; padding: 12px; }
@@ -1532,6 +1552,8 @@
     const nmBodyEl = document.getElementById("nm-body");
 
     const summaryCache = new Map();
+    const recapCache = new Map();
+    const espnLeagueNewsCache = new Map();
     const standingsCache = new Map();
     const standingsRawCache = new Map();
     const cfbRankingsCache = new Map();
@@ -1539,6 +1561,7 @@
     const playerStatsCache = new Map();
     const articleBodyCache = new Map();
     const openDrawers = new Map();
+    const openLeaderboardRecaps = new Set();
     const selectedF1Sessions = new Map();
 
     function escapeHtml(str) {
@@ -1564,6 +1587,11 @@
         a.setAttribute("rel", "noopener noreferrer");
       });
       return wrap.innerHTML.trim();
+    }
+
+    function toHttps(url) {
+      if (!url || typeof url !== "string") return "";
+      return url.replace(/^http:\/\//i, "https://");
     }
 
     /* ---------- CUSTOM LEAGUE TAB ORDER (SAVED IN LOCALSTORAGE) ---------- */
@@ -1959,12 +1987,13 @@
       if (!cardEl) return;
       const drawer = cardEl.querySelector(".box-drawer");
       const leaguePath = cardEl.dataset.league;
-      const cacheKey = `${leaguePath}:${cardEl.dataset.eventId}`;
+      const eventId = cardEl.dataset.eventId;
+      const cacheKey = `${leaguePath}:${eventId}`;
       const state = openDrawers.get(cacheKey) || { tab: "plays", playerTeam: "0", playsMode: mode };
       state.playsMode = mode;
       openDrawers.set(cacheKey, state);
       if (summaryCache.has(cacheKey)) {
-        drawer.innerHTML = renderBoxScoreHtml(summaryCache.get(cacheKey), leaguePath, "plays", state.playerTeam, mode);
+        drawer.innerHTML = renderBoxScoreHtml(summaryCache.get(cacheKey), leaguePath, "plays", state.playerTeam, mode, eventId);
       }
     };
 
@@ -1973,16 +2002,53 @@
       if (!cardEl) return;
       const drawer = cardEl.querySelector(".box-drawer");
       const leaguePath = cardEl.dataset.league;
-      const cacheKey = `${leaguePath}:${cardEl.dataset.eventId}`;
+      const eventId = cardEl.dataset.eventId;
+      const cacheKey = `${leaguePath}:${eventId}`;
       const state = openDrawers.get(cacheKey) || { tab: activeTab, playerTeam: "0", playsMode: "drives" };
       state.tab = activeTab;
       openDrawers.set(cacheKey, state);
       cardEl.dataset.boxTab = activeTab;
       if (summaryCache.has(cacheKey)) {
         const data = summaryCache.get(cacheKey);
-        drawer.innerHTML = renderBoxScoreHtml(data, leaguePath, activeTab, state.playerTeam, state.playsMode);
+        drawer.innerHTML = renderBoxScoreHtml(data, leaguePath, activeTab, state.playerTeam, state.playsMode, eventId);
         if (activeTab === "highlights") hydrateYouTubeSlot(drawer, data, leaguePath);
+        if (activeTab === "recap") hydrateRecapSlot(drawer, data, leaguePath, eventId);
       }
+    };
+
+    window.__toggleLeaderboardRecap = async function(btn) {
+      const cardEl = btn.closest(".game-card");
+      if (!cardEl) return;
+      const drawer = cardEl.querySelector(".box-drawer");
+      if (!drawer) return;
+
+      const leaguePath = cardEl.dataset.league;
+      const eventId = cardEl.dataset.eventId;
+      const eventName = cardEl.dataset.eventName || "";
+      const cacheKey = `${leaguePath}:${eventId}`;
+
+      if (drawer.classList.contains("open")) {
+        drawer.classList.remove("open");
+        openLeaderboardRecaps.delete(cacheKey);
+        btn.textContent = "ESPN Recap ▾";
+        return;
+      }
+
+      drawer.classList.add("open");
+      openLeaderboardRecaps.add(cacheKey);
+      btn.textContent = "Hide Recap ▴";
+
+      if (recapCache.has(cacheKey)) {
+        drawer.innerHTML = recapCache.get(cacheKey);
+        return;
+      }
+
+      drawer.innerHTML = `<div class="recap-slot"><div class="empty" style="padding:18px 8px;">Loading ESPN recap...</div></div>`;
+      let summaryData = summaryCache.get(cacheKey) || null;
+      if (!summaryData && eventId) {
+        try { summaryData = await fetchSummary(leaguePath, eventId); } catch {}
+      }
+      await hydrateRecapSlot(drawer, summaryData, leaguePath, eventId, eventName);
     };
 
     window.__loadXTimeline = function(btn, handle) {
@@ -2801,34 +2867,200 @@
       renderCombinedStandingsList();
     }
 
-    /* ---------- IN-APP GAME RECAP READER ---------- */
-    function renderRecapHtml(data) {
-      const article = data.article;
+    /* ---------- IN-APP ESPN RECAP READER (ALL SPORTS) ---------- */
+    function renderRecapCardFromArticle(article, extUrl = "") {
       const storyHtml = sanitizeRecapHtml(article?.story || "");
-
-      if (!article || (!storyHtml && !article.description)) {
-        const state = data.header?.competitions?.[0]?.status?.type?.state || "";
-        const msg = state === "post"
-          ? "Game recap article has not been published yet. Try refreshing in a few minutes."
-          : "The full game recap will appear here right after the game finishes.";
-        return `<div class="empty" style="padding:18px 8px;">${msg}</div>`;
-      }
-
-      const heroImg = article.images?.[0]?.url || "";
-      const byline = article.byline || article.source || "Game Recap";
-      const timeStr = formatTimeAgo(article.published || article.lastModified);
+      const desc = article?.description || "";
+      const heroImg = article?.images?.[0]?.url || "";
+      const byline = article?.byline || article?.source || "ESPN Recap";
+      const timeStr = formatTimeAgo(article?.published || article?.lastModified);
       const metaLine = [byline, timeStr].filter(Boolean).join(" · ");
+      const webUrl = extUrl || article?.links?.web?.href || "";
 
       return `
         <div class="recap-card">
           ${heroImg ? `<img class="recap-hero" src="${escapeHtml(heroImg)}" alt="" loading="lazy" />` : ""}
           <div class="recap-inner">
-            <h3 class="recap-headline">${escapeHtml(article.headline || "Game Recap")}</h3>
-            <div class="recap-meta">${escapeHtml(metaLine)}</div>
-            <div class="recap-story">${storyHtml || `<p>${escapeHtml(article.description || "")}</p>`}</div>
+            <h3 class="recap-headline">${escapeHtml(article?.headline || "ESPN Game Recap")}</h3>
+            ${metaLine ? `<div class="recap-meta">${escapeHtml(metaLine)}</div>` : ""}
+            <div class="recap-story">${storyHtml || (desc ? `<p>${escapeHtml(desc)}</p>` : "")}</div>
+            ${webUrl ? `<a class="recap-ext-link" href="${escapeHtml(webUrl)}" target="_blank" rel="noopener noreferrer">Read on ESPN ↗</a>` : ""}
           </div>
         </div>
       `;
+    }
+
+    function renderRecapHtml(data, cacheKey = "") {
+      if (cacheKey && recapCache.has(cacheKey)) {
+        return `<div class="recap-slot">${recapCache.get(cacheKey)}</div>`;
+      }
+
+      const article = data?.article;
+      const storyHtml = sanitizeRecapHtml(article?.story || "");
+      if (article && storyHtml) {
+        const html = renderRecapCardFromArticle(article);
+        if (cacheKey) recapCache.set(cacheKey, html);
+        return `<div class="recap-slot">${html}</div>`;
+      }
+
+      const state = data?.header?.competitions?.[0]?.status?.type?.state || "";
+      if (state === "pre") {
+        return `<div class="recap-slot"><div class="empty" style="padding:18px 8px;">The ESPN game recap will appear here once the game finishes.</div></div>`;
+      }
+
+      return `<div class="recap-slot"><div class="empty" style="padding:18px 8px;">Loading ESPN recap...</div></div>`;
+    }
+
+    async function fetchEspnLeagueNews(leaguePath) {
+      if (espnLeagueNewsCache.has(leaguePath)) return espnLeagueNewsCache.get(leaguePath);
+      try {
+        const res = await fetch(`https://site.api.espn.com/apis/site/v2/sports/${leaguePath}/news?limit=25`);
+        if (!res.ok) return [];
+        const data = await res.json();
+        const list = Array.isArray(data.articles) ? data.articles : [];
+        espnLeagueNewsCache.set(leaguePath, list);
+        return list;
+      } catch {
+        return [];
+      }
+    }
+
+    function pickBestEspnArticle(articles, keywords = []) {
+      const nonMedia = (articles || []).filter(a => (a?.type || "").toLowerCase() !== "media");
+      if (nonMedia.length === 0) return null;
+
+      const needles = keywords.map(k => String(k || "").toLowerCase().trim()).filter(k => k.length >= 3);
+      const scoreArticle = (a) => {
+        const type = (a?.type || "").toLowerCase();
+        const blob = `${a?.headline || ""} ${a?.description || ""}`.toLowerCase();
+        let score = 0;
+        if (type === "recap" || type === "matchreport") score += 10;
+        else if (type === "headlinenews" || type === "story") score += 3;
+        if (needles.length > 0) {
+          let hits = 0;
+          needles.forEach(n => { if (blob.includes(n)) hits++; });
+          score += hits * 4;
+          if (hits === 0) score -= 20;
+        }
+        return score;
+      };
+
+      const ranked = nonMedia
+        .map(a => ({ a, s: scoreArticle(a) }))
+        .sort((x, y) => y.s - x.s);
+
+      if (needles.length > 0 && ranked[0].s <= 0) return null;
+      return ranked[0].a;
+    }
+
+    async function fetchFullEspnStory(articleObj, fallbackWebUrl = "") {
+      if (!articleObj && !fallbackWebUrl) return null;
+
+      const merged = articleObj ? { ...articleObj } : { headline: "ESPN Recap", source: "ESPN" };
+      const apiUrl = toHttps(merged?.links?.api?.news?.href || merged?.links?.api?.self?.href || "");
+      const webUrl = toHttps(merged?.links?.web?.href || fallbackWebUrl || "");
+
+      if (!merged.story && apiUrl) {
+        try {
+          const res = await fetch(apiUrl);
+          if (res.ok) {
+            const json = await res.json();
+            const full = json?.headlines?.[0] || json;
+            if (full?.story) {
+              merged.story = full.story;
+              if (!merged.headline && full.headline) merged.headline = full.headline;
+              if (!merged.byline && full.byline) merged.byline = full.byline;
+              if (!merged.published && full.published) merged.published = full.published;
+              if ((!merged.images || !merged.images.length) && full.images?.length) merged.images = full.images;
+            }
+          }
+        } catch {}
+      }
+
+      if (!merged.story && webUrl) {
+        try {
+          const res = await fetch(`https://api.allorigins.win/get?url=${encodeURIComponent(webUrl)}`);
+          if (res.ok) {
+            const proxyData = await res.json();
+            const paragraphs = extractReadableParagraphs(proxyData.contents || "");
+            if (paragraphs.length >= 2) {
+              merged.story = paragraphs.map(p => `<p>${escapeHtml(p)}</p>`).join("");
+            }
+          }
+        } catch {}
+      }
+
+      if (!merged.story && !merged.description && !webUrl) return null;
+      return { article: merged, webUrl };
+    }
+
+    async function hydrateRecapSlot(drawerEl, data, leaguePath, eventId, fallbackEventName = "") {
+      const slot = drawerEl?.querySelector(".recap-slot");
+      if (!slot) return;
+
+      const cacheKey = `${leaguePath}:${eventId}`;
+      if (recapCache.has(cacheKey)) {
+        slot.innerHTML = recapCache.get(cacheKey);
+        return;
+      }
+
+      if (data?.article?.story) {
+        const html = renderRecapCardFromArticle(data.article);
+        recapCache.set(cacheKey, html);
+        slot.innerHTML = html;
+        return;
+      }
+
+      const state = data?.header?.competitions?.[0]?.status?.type?.state || "";
+      if (state === "pre") {
+        slot.innerHTML = `<div class="empty" style="padding:18px 8px;">The ESPN game recap will appear here once the game finishes.</div>`;
+        return;
+      }
+
+      const headerLinks = data?.header?.links || [];
+      const recapLinkObj = headerLinks.find(l => {
+        const rels = (l.rel || []).map(r => r.toLowerCase());
+        const txt = (l.text || "").toLowerCase();
+        return rels.includes("recap") || rels.includes("report") || txt.includes("recap") || txt.includes("report");
+      });
+      const fallbackWebUrl = toHttps(recapLinkObj?.href || "");
+
+      let candidate = null;
+      if (data?.article && (data.article.headline || data.article.description || data.article.links?.api?.news?.href)) {
+        candidate = data.article;
+      }
+      if (!candidate && Array.isArray(data?.news?.articles) && data.news.articles.length > 0) {
+        candidate = pickBestEspnArticle(data.news.articles);
+      }
+
+      if (!candidate) {
+        const comps = data?.header?.competitions?.[0]?.competitors || [];
+        const keywords = [];
+        comps.forEach(c => {
+          const t = c.team || {};
+          if (t.name) keywords.push(t.name);
+          if (t.shortDisplayName) keywords.push(t.shortDisplayName);
+        });
+        if (fallbackEventName) {
+          fallbackEventName.split(/[\s\-:]+/).forEach(w => {
+            if (w.length >= 4 && !/^(grand|prix|open|championship|tour|202\d)$/i.test(w)) keywords.push(w);
+          });
+        }
+        const leagueArticles = await fetchEspnLeagueNews(leaguePath);
+        candidate = pickBestEspnArticle(leagueArticles, keywords);
+      }
+
+      const resolved = await fetchFullEspnStory(candidate, fallbackWebUrl);
+      if (resolved) {
+        const html = renderRecapCardFromArticle(resolved.article, resolved.webUrl);
+        recapCache.set(cacheKey, html);
+        slot.innerHTML = html;
+      } else {
+        const msg = state === "post"
+          ? "ESPN has not published a recap for this event yet. Try refreshing in a few minutes."
+          : "The ESPN recap will appear here right after the event finishes.";
+        slot.innerHTML = `<div class="empty" style="padding:18px 8px;">${msg}</div>`;
+      }
     }
 
     /* ---------- FOOTBALL FIELD & DRIVE VISUALIZER (TEAM-COLORED TRAIL) ---------- */
@@ -3213,18 +3445,19 @@
     }
 
     /* ---------- BOX SCORE DRAWER (PLAYS = 2ND TAB, RECAP BESIDE CLIPS) ---------- */
-    function renderBoxScoreHtml(data, leaguePath, activeSubtab = "stats", activePlayerTeam = "0", activePlaysMode = "drives") {
+    function renderBoxScoreHtml(data, leaguePath, activeSubtab = "stats", activePlayerTeam = "0", activePlaysMode = "drives", eventId = "") {
       const isFootball = leaguePath === "football/nfl" || leaguePath === "football/college-football";
       const teams = data.boxscore?.teams || [];
       const awayTeam = teams[0];
       const homeTeam = teams[1];
+      const cacheKey = eventId ? `${leaguePath}:${eventId}` : "";
 
       let body = "";
 
       if (activeSubtab === "field" && isFootball) {
         body = renderFieldHtml(data);
       } else if (activeSubtab === "recap") {
-        body = renderRecapHtml(data);
+        body = renderRecapHtml(data, cacheKey);
       } else if (activeSubtab === "players") {
         body = renderPlayersHtml(data, activePlayerTeam, leaguePath);
       } else if (activeSubtab === "highlights") {
@@ -3305,16 +3538,18 @@
 
       if (summaryCache.has(cacheKey)) {
         const data = summaryCache.get(cacheKey);
-        drawer.innerHTML = renderBoxScoreHtml(data, leaguePath, existing.tab, existing.playerTeam, existing.playsMode);
+        drawer.innerHTML = renderBoxScoreHtml(data, leaguePath, existing.tab, existing.playerTeam, existing.playsMode, eventId);
         if (existing.tab === "highlights") hydrateYouTubeSlot(drawer, data, leaguePath);
+        if (existing.tab === "recap") hydrateRecapSlot(drawer, data, leaguePath, eventId);
         return;
       }
 
       drawer.innerHTML = `<div class="empty" style="padding:14px 0;">Loading game details...</div>`;
       try {
         const data = await fetchSummary(leaguePath, eventId);
-        drawer.innerHTML = renderBoxScoreHtml(data, leaguePath, existing.tab, existing.playerTeam, existing.playsMode);
+        drawer.innerHTML = renderBoxScoreHtml(data, leaguePath, existing.tab, existing.playerTeam, existing.playsMode, eventId);
         if (existing.tab === "highlights") hydrateYouTubeSlot(drawer, data, leaguePath);
+        if (existing.tab === "recap") hydrateRecapSlot(drawer, data, leaguePath, eventId);
       } catch {
         drawer.innerHTML = `<div class="empty" style="padding:14px 0;">Could not load game details.</div>`;
       }
@@ -3369,7 +3604,7 @@
       const openState = openDrawers.get(cacheKey);
       const drawerOpenClass = openState ? "open" : "";
       const drawerInnerHtml = (openState && summaryCache.has(cacheKey))
-        ? renderBoxScoreHtml(summaryCache.get(cacheKey), leaguePath, openState.tab, openState.playerTeam, openState.playsMode)
+        ? renderBoxScoreHtml(summaryCache.get(cacheKey), leaguePath, openState.tab, openState.playerTeam, openState.playsMode, event.id)
         : "";
 
       const renderTeam = (c, starred) => {
@@ -3470,9 +3705,10 @@
       const isLive = state === "in";
       const watchHtml = renderWatchPills(comp);
       const dkHtml = renderDraftKingsPill(comp, leaguePath, state);
+      const eventTitle = event.name || event.shortName || "Event";
       const redditHtml = renderRedditPills(leaguePath, "", "", event.shortName || event.name || "");
 
-      const eventMatches = matchesSearch(event.name || event.shortName || "");
+      const eventMatches = matchesSearch(eventTitle);
       const pinnedItems = [];
       const regularItems = [];
 
@@ -3509,12 +3745,16 @@
           }).join("")
         : `<div class="empty" style="padding:12px 0;">Session results not posted yet.</div>`;
 
+      const cacheKey = `${leaguePath}:${event.id}`;
+      const isRecapOpen = openLeaderboardRecaps.has(cacheKey);
+      const cachedRecapHtml = recapCache.get(cacheKey) || `<div class="recap-slot"><div class="empty" style="padding:18px 8px;">Loading ESPN recap...</div></div>`;
+
       return {
         isPinned: pinnedItems.length > 0,
         state,
         html: `
-          <div class="game-card ${pinnedItems.length > 0 ? "pinned" : ""}">
-            <div class="event-title">${escapeHtml(event.name || event.shortName || "Event")}</div>
+          <div class="game-card ${pinnedItems.length > 0 ? "pinned" : ""}" data-event-id="${escapeHtml(event.id)}" data-league="${leaguePath}" data-event-name="${escapeHtml(eventTitle)}" data-state="${state}">
+            <div class="event-title">${escapeHtml(eventTitle)}</div>
             ${sessionTabsHtml}
             <div class="status-row">
               <div class="status-left">
@@ -3524,19 +3764,30 @@
               ${pinnedItems.length > 0 && !onlyPinned ? `<span class="pinned-badge">★ ${pinnedItems.length} PINNED</span>` : ""}
             </div>
             ${rowsHtml}
-            ${(watchHtml || dkHtml || redditHtml) ? `<div class="card-footer"><div class="watch-list">${watchHtml}${dkHtml}${redditHtml}</div></div>` : ""}
+            <div class="card-footer">
+              <div class="watch-list">${watchHtml}${dkHtml}${redditHtml}</div>
+              <button type="button" class="lb-recap-btn" onclick="event.stopPropagation(); window.__toggleLeaderboardRecap(this)">${isRecapOpen ? "Hide Recap ▴" : "ESPN Recap ▾"}</button>
+            </div>
+            <div class="box-drawer ${isRecapOpen ? "open" : ""}">${isRecapOpen ? cachedRecapHtml : ""}</div>
           </div>
         `
       };
     }
 
-    function hydrateAllOpenYouTubeSlots() {
+    function hydrateAllOpenSlots() {
       contentEl.querySelectorAll(".game-card").forEach(cardEl => {
-        if (cardEl.dataset.boxTab !== "highlights") return;
         const drawer = cardEl.querySelector(".box-drawer.open");
-        const cacheKey = `${cardEl.dataset.league}:${cardEl.dataset.eventId}`;
-        if (drawer && summaryCache.has(cacheKey)) {
-          hydrateYouTubeSlot(drawer, summaryCache.get(cacheKey), cardEl.dataset.league);
+        if (!drawer) return;
+        const leaguePath = cardEl.dataset.league;
+        const eventId = cardEl.dataset.eventId;
+        const cacheKey = `${leaguePath}:${eventId}`;
+
+        if (cardEl.dataset.boxTab === "highlights" && summaryCache.has(cacheKey)) {
+          hydrateYouTubeSlot(drawer, summaryCache.get(cacheKey), leaguePath);
+        } else if (cardEl.dataset.boxTab === "recap" && summaryCache.has(cacheKey)) {
+          hydrateRecapSlot(drawer, summaryCache.get(cacheKey), leaguePath, eventId);
+        } else if (openLeaderboardRecaps.has(cacheKey) && !recapCache.has(cacheKey)) {
+          hydrateRecapSlot(drawer, summaryCache.get(cacheKey) || null, leaguePath, eventId, cardEl.dataset.eventName || "");
         }
       });
     }
@@ -3565,6 +3816,7 @@
         contentEl.innerHTML = filtered.length
           ? filtered.map(c => c.html).join("")
           : `<div class="empty">${getEmptyStatusMessage()}</div>`;
+        hydrateAllOpenSlots();
         return;
       }
 
@@ -3579,7 +3831,7 @@
 
       filtered.sort((a, b) => Number(b.isPinned) - Number(a.isPinned) || getStatePriority(a.state) - getStatePriority(b.state) || a.idx - b.idx);
       contentEl.innerHTML = filtered.map(c => c.html).join("");
-      hydrateAllOpenYouTubeSlots();
+      hydrateAllOpenSlots();
     }
 
     function renderCombinedScoreboard() {
@@ -3625,7 +3877,7 @@
       const quietHtml = !searchQuery && statusFilter === "all" && quietLeagues.length > 0
         ? `<div class="quiet-note">No games on this date for your pins in: ${quietLeagues.join(", ")}</div>` : "";
       contentEl.innerHTML = filtered.map(c => c.html).join("") + quietHtml;
-      hydrateAllOpenYouTubeSlots();
+      hydrateAllOpenSlots();
     }
 
     /* ---------- ALL LIVE EVENTS BROKEN DOWN BY SPORT ---------- */
@@ -3669,7 +3921,7 @@
       }
 
       contentEl.innerHTML = sectionsHtml.join("");
-      hydrateAllOpenYouTubeSlots();
+      hydrateAllOpenSlots();
     }
 
     async function loadAllLiveScores(silent = false) {
@@ -3877,6 +4129,8 @@
       ytChannelCache.clear();
       playerStatsCache.clear();
       articleBodyCache.clear();
+      recapCache.clear();
+      espnLeagueNewsCache.clear();
       lastRefreshAt = Date.now();
       try {
         await loadCurrentView(true);
@@ -3962,6 +4216,7 @@
       currentLeague = btn.dataset.path;
       selectedStandingsGroup = "all";
       openDrawers.clear();
+      openLeaderboardRecaps.clear();
       lastEvents = [];
       lastRefreshAt = Date.now();
       loadCurrentView(false);
@@ -3994,6 +4249,7 @@
       customDateInputEl.value = "";
       statusFilter = "all";
       openDrawers.clear();
+      openLeaderboardRecaps.clear();
       loadCurrentView(false);
     });
 
@@ -4003,6 +4259,7 @@
       customDateStr = e.target.value;
       statusFilter = "all";
       openDrawers.clear();
+      openLeaderboardRecaps.clear();
       loadCurrentView(false);
     });
 
@@ -4056,7 +4313,7 @@
     });
 
     contentEl.addEventListener("click", (e) => {
-      if (e.target.closest(".watch-pill") || e.target.closest(".dk-pill") || e.target.closest(".reddit-pill") || e.target.closest("a.x-action-btn") || e.target.closest(".recap-story a")) return;
+      if (e.target.closest(".watch-pill") || e.target.closest(".dk-pill") || e.target.closest(".reddit-pill") || e.target.closest("a.x-action-btn") || e.target.closest(".recap-story a") || e.target.closest(".recap-ext-link") || e.target.closest(".lb-recap-btn")) return;
 
       const starBtn = e.target.closest(".star-btn");
       if (starBtn) {
