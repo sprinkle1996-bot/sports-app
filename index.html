@@ -92,16 +92,17 @@
     .icon-btn.spinning { opacity: 0.6; pointer-events: none; }
     .icon-btn.spinning span { display: inline-block; animation: spin 0.7s linear infinite; }
 
-    /* Horizontal League Pills */
+    /* Horizontal League Pills (Reorderable) */
     .controls {
       display: flex;
       gap: 8px;
       overflow-x: auto;
-      padding-bottom: 2px;
+      padding: 2px 0 4px;
       -webkit-overflow-scrolling: touch;
       scrollbar-width: none;
     }
     .controls::-webkit-scrollbar { display: none; }
+    .controls.reordering { touch-action: none; }
 
     .league-btn {
       background: var(--surface);
@@ -114,10 +115,23 @@
       white-space: nowrap;
       flex-shrink: 0;
       cursor: pointer;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease;
     }
     .league-btn.active { background: var(--text); color: #000000; }
     .league-btn.my-teams-btn { color: var(--gold); border-color: rgba(255, 214, 10, 0.3); }
     .league-btn.my-teams-btn.active { background: var(--gold); color: #000000; border-color: var(--gold); }
+    .league-btn.dragging {
+      transform: scale(1.08);
+      border-color: var(--accent);
+      box-shadow: 0 6px 18px rgba(10, 132, 255, 0.45);
+      opacity: 0.95;
+      position: relative;
+      z-index: 5;
+      cursor: grabbing;
+    }
 
     .main { padding: 14px 16px 0; }
 
@@ -296,7 +310,26 @@
       margin-bottom: 16px;
     }
     .fav-panel.open { display: block; }
-    .fav-panel-title { font-size: 0.8rem; color: var(--text-sec); font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 10px; }
+    .fav-panel-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .fav-panel-title { font-size: 0.8rem; color: var(--text-sec); font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
+    .reset-order-btn {
+      background: var(--surface-2);
+      color: var(--text-sec);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 0.72rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .reset-order-btn:active { color: var(--text); background: #3a3a3c; }
     .fav-form { display: flex; gap: 8px; margin-bottom: 10px; }
     .fav-form select, .fav-form input {
       background: #000;
@@ -857,7 +890,10 @@
 
     <div class="main">
       <div class="fav-panel" id="fav-panel">
-        <div class="fav-panel-title" id="fav-panel-title">Pinned</div>
+        <div class="fav-panel-header">
+          <div class="fav-panel-title" id="fav-panel-title">Pinned</div>
+          <button type="button" class="reset-order-btn" id="reset-order-btn">Reset Tab Order</button>
+        </div>
         <form class="fav-form" id="fav-form">
           <select id="fav-league-select" style="display:none;"></select>
           <input type="text" id="fav-input" placeholder="Add team or player..." autocomplete="off" />
@@ -1017,6 +1053,7 @@
     })();
 
     const STORAGE_KEY = "sportsHubFavorites_v1";
+    const LEAGUE_ORDER_KEY = "sportsHubLeagueOrder_v1";
     const PLAYOFF_LEAGUES = new Set([
       "football/college-football",
       "football/nfl",
@@ -1434,6 +1471,7 @@
     const contentEl = document.getElementById("content");
     const favPanelEl = document.getElementById("fav-panel");
     const favPanelTitleEl = document.getElementById("fav-panel-title");
+    const resetOrderBtnEl = document.getElementById("reset-order-btn");
     const favChipsEl = document.getElementById("fav-chips");
     const favInputEl = document.getElementById("fav-input");
     const favLeagueSelectEl = document.getElementById("fav-league-select");
@@ -1498,6 +1536,29 @@
       return wrap.innerHTML.trim();
     }
 
+    /* ---------- CUSTOM LEAGUE TAB ORDER (SAVED IN LOCALSTORAGE) ---------- */
+    function getOrderedLeagues() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(LEAGUE_ORDER_KEY));
+        if (Array.isArray(saved) && saved.length > 0) {
+          const valid = saved.map(p => leagueMap[p]).filter(Boolean);
+          const seen = new Set(valid.map(l => l.path));
+          const missing = LEAGUES.filter(l => !seen.has(l.path));
+          return [...valid, ...missing];
+        }
+      } catch {}
+      return LEAGUES.slice();
+    }
+
+    function saveLeagueOrder(paths) {
+      try { localStorage.setItem(LEAGUE_ORDER_KEY, JSON.stringify(paths)); } catch {}
+    }
+
+    function resetLeagueOrder() {
+      try { localStorage.removeItem(LEAGUE_ORDER_KEY); } catch {}
+      buildNavigation();
+    }
+
     function loadFavorites() {
       try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || {}; }
       catch { return {}; }
@@ -1509,10 +1570,10 @@
     }
 
     function getLeagueFavs(leaguePath) { return favorites[leaguePath] || []; }
-    function getActiveFavLeagues() { return LEAGUES.filter(l => getLeagueFavs(l.path).length > 0); }
+    function getActiveFavLeagues() { return getOrderedLeagues().filter(l => getLeagueFavs(l.path).length > 0); }
     function hasAnyFavorites() { return getActiveFavLeagues().length > 0; }
 
-    let currentLeague = hasAnyFavorites() ? "my-teams" : LEAGUES[0].path;
+    let currentLeague = hasAnyFavorites() ? "my-teams" : getOrderedLeagues()[0].path;
     let currentView = "scores";
     let collegeFilter = "all";
     let statusFilter = "all";
@@ -1526,6 +1587,7 @@
     let lastNewsArticles = [];
     let displayedNewsArticles = [];
     let lastCombinedStandings = [];
+    let suppressLeagueClick = false;
 
     /* ---------- IN-APP NEWS ARTICLE READER ---------- */
     window.__closeNewsModal = function() {
@@ -2000,17 +2062,121 @@
       return cards;
     }
 
+    function syncFavLeagueSelect() {
+      const prev = favLeagueSelectEl.value;
+      const ordered = getOrderedLeagues();
+      favLeagueSelectEl.innerHTML = ordered.map(l =>
+        `<option value="${l.path}">${l.label}</option>`
+      ).join("");
+      if (prev && leagueMap[prev]) favLeagueSelectEl.value = prev;
+    }
+
     function buildNavigation() {
+      const ordered = getOrderedLeagues();
       const myTeamsBtn = `<button data-path="my-teams" class="league-btn my-teams-btn ${currentLeague === "my-teams" ? "active" : ""}">★ My Teams</button>`;
-      const otherBtns = LEAGUES.map(l =>
+      const otherBtns = ordered.map(l =>
         `<button data-path="${l.path}" class="league-btn ${currentLeague === l.path ? "active" : ""}">${l.label}</button>`
       ).join("");
       leagueButtonsEl.innerHTML = myTeamsBtn + otherBtns;
-
-      favLeagueSelectEl.innerHTML = LEAGUES.map(l =>
-        `<option value="${l.path}">${l.label}</option>`
-      ).join("");
+      syncFavLeagueSelect();
     }
+
+    /* ---------- PRESS-AND-HOLD DRAG TO REORDER LEAGUE TABS ---------- */
+    (function setupLeagueTabReorder() {
+      let holdTimer = null;
+      let draggingBtn = null;
+      let startX = 0;
+      let startY = 0;
+      const HOLD_MS = 280;
+      const MOVE_CANCEL_PX = 8;
+
+      function cancelHold() {
+        if (holdTimer) {
+          clearTimeout(holdTimer);
+          holdTimer = null;
+        }
+      }
+
+      function beginDrag(btn) {
+        draggingBtn = btn;
+        btn.classList.add("dragging");
+        leagueButtonsEl.classList.add("reordering");
+        suppressLeagueClick = true;
+        if (navigator.vibrate) {
+          try { navigator.vibrate(15); } catch {}
+        }
+      }
+
+      function moveDrag(clientX) {
+        if (!draggingBtn) return;
+
+        // Auto-scroll the horizontal bar when dragging near its edges
+        const rect = leagueButtonsEl.getBoundingClientRect();
+        if (clientX < rect.left + 36) leagueButtonsEl.scrollLeft -= 10;
+        else if (clientX > rect.right - 36) leagueButtonsEl.scrollLeft += 10;
+
+        const siblings = Array.from(leagueButtonsEl.querySelectorAll(".league-btn:not(.my-teams-btn)"));
+        for (const sib of siblings) {
+          if (sib === draggingBtn) continue;
+          const r = sib.getBoundingClientRect();
+          const mid = r.left + r.width / 2;
+          if (clientX < mid && draggingBtn.compareDocumentPosition(sib) & Node.DOCUMENT_POSITION_PRECEDING) {
+            leagueButtonsEl.insertBefore(draggingBtn, sib);
+            break;
+          } else if (clientX > mid && draggingBtn.compareDocumentPosition(sib) & Node.DOCUMENT_POSITION_FOLLOWING) {
+            leagueButtonsEl.insertBefore(draggingBtn, sib.nextSibling);
+            break;
+          }
+        }
+      }
+
+      function finishDrag() {
+        cancelHold();
+        if (!draggingBtn) return;
+        draggingBtn.classList.remove("dragging");
+        leagueButtonsEl.classList.remove("reordering");
+        draggingBtn = null;
+
+        const newOrder = Array.from(leagueButtonsEl.querySelectorAll(".league-btn:not(.my-teams-btn)"))
+          .map(b => b.dataset.path)
+          .filter(Boolean);
+        saveLeagueOrder(newOrder);
+        syncFavLeagueSelect();
+
+        setTimeout(() => { suppressLeagueClick = false; }, 60);
+      }
+
+      // Pointer events (handles mouse & modern touch)
+      leagueButtonsEl.addEventListener("pointerdown", (e) => {
+        const btn = e.target.closest(".league-btn:not(.my-teams-btn)");
+        if (!btn || (e.pointerType === "mouse" && e.button !== 0)) return;
+        startX = e.clientX;
+        startY = e.clientY;
+        cancelHold();
+        holdTimer = setTimeout(() => beginDrag(btn), HOLD_MS);
+      });
+
+      document.addEventListener("pointermove", (e) => {
+        if (draggingBtn) {
+          moveDrag(e.clientX);
+        } else if (holdTimer) {
+          if (Math.hypot(e.clientX - startX, e.clientY - startY) > MOVE_CANCEL_PX) {
+            cancelHold();
+          }
+        }
+      });
+
+      document.addEventListener("pointerup", finishDrag);
+      document.addEventListener("pointercancel", finishDrag);
+
+      // Lock horizontal/vertical touch scroll on iOS while actively dragging a pill
+      leagueButtonsEl.addEventListener("touchmove", (e) => {
+        if (draggingBtn && e.cancelable) {
+          e.preventDefault();
+          if (e.touches[0]) moveDrag(e.touches[0].clientX);
+        }
+      }, { passive: false });
+    })();
 
     function updateCollegeFilterUI() {
       const league = leagueMap[currentLeague];
@@ -2082,7 +2248,7 @@
         favPanelTitleEl.textContent = "All Pinned Teams & Players";
         favLeagueSelectEl.style.display = "block";
         const allChips = [];
-        LEAGUES.forEach(league => {
+        getOrderedLeagues().forEach(league => {
           getLeagueFavs(league.path).forEach((fav, idx) => {
             allChips.push(`
               <span class="fav-chip">
@@ -3624,6 +3790,7 @@
       document.addEventListener("touchstart", (e) => {
         if (window.scrollY > 0) return;
         if (playerModalBackdropEl.classList.contains("open") || newsModalBackdropEl.classList.contains("open")) return;
+        if (e.target.closest("#league-buttons")) return;
         startY = e.touches[0].clientY;
         pulling = true;
         triggered = false;
@@ -3682,6 +3849,7 @@
     });
 
     leagueButtonsEl.addEventListener("click", (e) => {
+      if (suppressLeagueClick) return;
       const btn = e.target.closest("button");
       if (!btn) return;
       document.querySelectorAll("#league-buttons button").forEach(b => b.classList.remove("active"));
@@ -3693,6 +3861,8 @@
       lastRefreshAt = Date.now();
       loadCurrentView(false);
     });
+
+    resetOrderBtnEl.addEventListener("click", () => resetLeagueOrder());
 
     document.getElementById("view-tabs").addEventListener("click", (e) => {
       const btn = e.target.closest("button");
