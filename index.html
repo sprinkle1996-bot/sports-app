@@ -3177,12 +3177,28 @@
       `;
     }
 
-    /* ---------- PLAYS TAB: ALL DRIVES & SCORING PLAYS ---------- */
+    /* ---------- PLAYS TAB: ALL DRIVES & SCORING PLAYS (DEDUPLICATED LIVE DRIVE) ---------- */
     function renderPlaysHtml(data, leaguePath, activeMode = "drives") {
       const isFootball = leaguePath === "football/nfl" || leaguePath === "football/college-football";
-      const allDrives = [];
-      if (data.drives?.previous?.length) allDrives.push(...data.drives.previous);
-      if (data.drives?.current) allDrives.push({ ...data.drives.current, __isCurrent: true });
+      const isLiveGame = data.header?.competitions?.[0]?.status?.type?.state === "in";
+      const currentDrive = data.drives?.current || null;
+      const prevDrives = Array.isArray(data.drives?.previous) ? data.drives.previous : [];
+
+      const isSameDrive = (a, b) => {
+        if (!a || !b) return false;
+        if (a.id && b.id && String(a.id) === String(b.id)) return true;
+        const aFirst = a.plays?.[0]?.id;
+        const bFirst = b.plays?.[0]?.id;
+        if (aFirst && bFirst && String(aFirst) === String(bFirst)) return true;
+        const sameTeam = (a.team?.abbreviation || a.team?.id) && (a.team?.abbreviation || a.team?.id) === (b.team?.abbreviation || b.team?.id);
+        const sameStart = a.start?.period?.number === b.start?.period?.number && a.start?.clock?.displayValue && a.start?.clock?.displayValue === b.start?.clock?.displayValue;
+        return Boolean(sameTeam && sameStart);
+      };
+
+      const allDrives = prevDrives.filter(d => !isSameDrive(d, currentDrive));
+      if (currentDrive) {
+        allDrives.push({ ...currentDrive, __isCurrent: isLiveGame });
+      }
 
       const scoringPlays = data.scoringPlays || [];
       const hasDrives = isFootball && allDrives.length > 0;
