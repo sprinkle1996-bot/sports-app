@@ -123,6 +123,8 @@
     .league-btn.active { background: var(--text); color: #000000; }
     .league-btn.my-teams-btn { color: var(--gold); border-color: rgba(255, 214, 10, 0.3); }
     .league-btn.my-teams-btn.active { background: var(--gold); color: #000000; border-color: var(--gold); }
+    .league-btn.live-tab-btn { color: var(--live); border-color: rgba(255, 69, 58, 0.35); }
+    .league-btn.live-tab-btn.active { background: var(--live); color: #ffffff; border-color: var(--live); }
     .league-btn.dragging {
       transform: scale(1.08);
       border-color: var(--accent);
@@ -131,6 +133,32 @@
       position: relative;
       z-index: 5;
       cursor: grabbing;
+    }
+
+    /* Live Section Headers */
+    .live-sport-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin: 16px 2px 8px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid var(--border);
+    }
+    .live-sport-header:first-child { margin-top: 2px; }
+    .live-sport-title {
+      font-size: 0.84rem;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--text);
+    }
+    .live-sport-count {
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: var(--live);
+      background: rgba(255, 69, 58, 0.14);
+      padding: 2px 8px;
+      border-radius: 999px;
     }
 
     .main { padding: 14px 16px 0; }
@@ -181,6 +209,7 @@
 
     /* Segmented Controls */
     .segmented-row { display: flex; gap: 10px; margin-bottom: 12px; align-items: center; }
+    .segmented-row.hidden { display: none; }
     .segmented {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -902,7 +931,7 @@
         <div class="fav-chips" id="fav-chips"></div>
       </div>
 
-      <div class="segmented-row">
+      <div class="segmented-row" id="view-tabs-row">
         <div class="segmented three-col" id="view-tabs">
           <button data-view="scores" class="active">Scores</button>
           <button data-view="standings">Standings</button>
@@ -1469,6 +1498,7 @@
     const leagueMap = Object.fromEntries(LEAGUES.map(l => [l.path, l]));
     const leagueButtonsEl = document.getElementById("league-buttons");
     const contentEl = document.getElementById("content");
+    const viewTabsRowEl = document.getElementById("view-tabs-row");
     const favPanelEl = document.getElementById("fav-panel");
     const favPanelTitleEl = document.getElementById("fav-panel-title");
     const resetOrderBtnEl = document.getElementById("reset-order-btn");
@@ -1557,6 +1587,7 @@
     function resetLeagueOrder() {
       try { localStorage.removeItem(LEAGUE_ORDER_KEY); } catch {}
       buildNavigation();
+      if (currentLeague === "live-all") renderAllLiveScoreboard();
     }
 
     function loadFavorites() {
@@ -1584,6 +1615,7 @@
     let searchQuery = "";
     let lastEvents = [];
     let lastCombinedData = [];
+    let lastAllLiveData = [];
     let lastNewsArticles = [];
     let displayedNewsArticles = [];
     let lastCombinedStandings = [];
@@ -1695,6 +1727,7 @@
     window.__switchF1Session = function(eventId, compIdx) {
       selectedF1Sessions.set(String(eventId), Number(compIdx));
       if (currentLeague === "my-teams") renderCombinedScoreboard();
+      else if (currentLeague === "live-all") renderAllLiveScoreboard();
       else renderCurrentScoreboard();
     };
 
@@ -2011,20 +2044,24 @@
       return formatYYYYMMDD(getSelectedDateObj());
     }
 
-    function getScoreboardUrl(league) {
+    function getScoreboardUrl(league, forceToday = false) {
       const base = `https://site.api.espn.com/apis/site/v2/sports/${league.path}/scoreboard`;
       const params = new URLSearchParams(league.queryParams || "");
-      const dateParam = getActiveDateParam(league);
+      const dateParam = forceToday
+        ? (league?.type === "leaderboard" ? "" : formatYYYYMMDD(new Date()))
+        : getActiveDateParam(league);
       if (dateParam) params.set("dates", dateParam);
       const qs = params.toString();
       return qs ? `${base}?${qs}` : base;
     }
 
     function updateDateUI() {
-      dateBarEl.classList.toggle("hidden", currentView !== "scores");
-      statusFilterEl.classList.toggle("hidden", currentView !== "scores");
+      const isLiveAll = currentLeague === "live-all";
+      viewTabsRowEl.classList.toggle("hidden", isLiveAll);
+      dateBarEl.classList.toggle("hidden", isLiveAll || currentView !== "scores");
+      statusFilterEl.classList.toggle("hidden", isLiveAll || currentView !== "scores");
 
-      const showBracketToggle = currentView === "standings" && PLAYOFF_LEAGUES.has(currentLeague);
+      const showBracketToggle = !isLiveAll && currentView === "standings" && PLAYOFF_LEAGUES.has(currentLeague);
       standingsModeBarEl.classList.toggle("visible", showBracketToggle);
       if (!showBracketToggle) standingsMode = "tables";
 
@@ -2073,11 +2110,12 @@
 
     function buildNavigation() {
       const ordered = getOrderedLeagues();
-      const myTeamsBtn = `<button data-path="my-teams" class="league-btn my-teams-btn ${currentLeague === "my-teams" ? "active" : ""}">★ My Teams</button>`;
+      const myTeamsBtn = `<button data-path="my-teams" class="league-btn locked-tab my-teams-btn ${currentLeague === "my-teams" ? "active" : ""}">★ My Teams</button>`;
+      const liveBtn = `<button data-path="live-all" class="league-btn locked-tab live-tab-btn ${currentLeague === "live-all" ? "active" : ""}">● Live</button>`;
       const otherBtns = ordered.map(l =>
         `<button data-path="${l.path}" class="league-btn ${currentLeague === l.path ? "active" : ""}">${l.label}</button>`
       ).join("");
-      leagueButtonsEl.innerHTML = myTeamsBtn + otherBtns;
+      leagueButtonsEl.innerHTML = myTeamsBtn + liveBtn + otherBtns;
       syncFavLeagueSelect();
     }
 
@@ -2110,12 +2148,11 @@
       function moveDrag(clientX) {
         if (!draggingBtn) return;
 
-        // Auto-scroll the horizontal bar when dragging near its edges
         const rect = leagueButtonsEl.getBoundingClientRect();
         if (clientX < rect.left + 36) leagueButtonsEl.scrollLeft -= 10;
         else if (clientX > rect.right - 36) leagueButtonsEl.scrollLeft += 10;
 
-        const siblings = Array.from(leagueButtonsEl.querySelectorAll(".league-btn:not(.my-teams-btn)"));
+        const siblings = Array.from(leagueButtonsEl.querySelectorAll(".league-btn:not(.locked-tab)"));
         for (const sib of siblings) {
           if (sib === draggingBtn) continue;
           const r = sib.getBoundingClientRect();
@@ -2137,18 +2174,18 @@
         leagueButtonsEl.classList.remove("reordering");
         draggingBtn = null;
 
-        const newOrder = Array.from(leagueButtonsEl.querySelectorAll(".league-btn:not(.my-teams-btn)"))
+        const newOrder = Array.from(leagueButtonsEl.querySelectorAll(".league-btn:not(.locked-tab)"))
           .map(b => b.dataset.path)
           .filter(Boolean);
         saveLeagueOrder(newOrder);
         syncFavLeagueSelect();
+        if (currentLeague === "live-all") renderAllLiveScoreboard();
 
         setTimeout(() => { suppressLeagueClick = false; }, 60);
       }
 
-      // Pointer events (handles mouse & modern touch)
       leagueButtonsEl.addEventListener("pointerdown", (e) => {
-        const btn = e.target.closest(".league-btn:not(.my-teams-btn)");
+        const btn = e.target.closest(".league-btn:not(.locked-tab)");
         if (!btn || (e.pointerType === "mouse" && e.button !== 0)) return;
         startX = e.clientX;
         startY = e.clientY;
@@ -2169,7 +2206,6 @@
       document.addEventListener("pointerup", finishDrag);
       document.addEventListener("pointercancel", finishDrag);
 
-      // Lock horizontal/vertical touch scroll on iOS while actively dragging a pill
       leagueButtonsEl.addEventListener("touchmove", (e) => {
         if (draggingBtn && e.cancelable) {
           e.preventDefault();
@@ -2215,7 +2251,9 @@
       saveFavorites();
       renderFavChips();
 
-      if (currentView === "scores") {
+      if (currentLeague === "live-all") {
+        renderAllLiveScoreboard();
+      } else if (currentView === "scores") {
         if (currentLeague === "my-teams") {
           const alreadyFetched = lastCombinedData.some(d => d.league.path === leaguePath);
           if (!exists && !alreadyFetched) loadCombinedScores(false);
@@ -2235,7 +2273,9 @@
       saveFavorites();
       renderFavChips();
 
-      if (currentView === "scores") {
+      if (currentLeague === "live-all") {
+        renderAllLiveScoreboard();
+      } else if (currentView === "scores") {
         if (currentLeague === "my-teams") renderCombinedScoreboard();
         else if (lastEvents.length > 0) renderCurrentScoreboard();
       } else if (currentView === "standings") {
@@ -2244,7 +2284,7 @@
     }
 
     function renderFavChips() {
-      if (currentLeague === "my-teams") {
+      if (currentLeague === "my-teams" || currentLeague === "live-all") {
         favPanelTitleEl.textContent = "All Pinned Teams & Players";
         favLeagueSelectEl.style.display = "block";
         const allChips = [];
@@ -3588,6 +3628,67 @@
       hydrateAllOpenYouTubeSlots();
     }
 
+    /* ---------- ALL LIVE EVENTS BROKEN DOWN BY SPORT ---------- */
+    function isEventLive(event) {
+      if (event?.status?.type?.state === "in") return true;
+      return (event?.competitions || []).some(c => c?.status?.type?.state === "in");
+    }
+
+    function renderAllLiveScoreboard() {
+      const dataByPath = Object.fromEntries(lastAllLiveData.map(d => [d.league.path, d.events]));
+      const ordered = getOrderedLeagues();
+      const sectionsHtml = [];
+
+      ordered.forEach(league => {
+        const events = dataByPath[league.path] || [];
+        const liveEvents = events.filter(isEventLive);
+        if (liveEvents.length === 0) return;
+
+        const cards = liveEvents.map((ev, idx) => {
+          const card = league.type === "leaderboard"
+            ? renderLeaderboardCard(ev, league.path, false)
+            : renderTeamCard(ev, league.path, false);
+          return { ...card, idx };
+        }).filter(c => c.html && c.state === "in");
+
+        if (cards.length === 0) return;
+        cards.sort((a, b) => Number(b.isPinned) - Number(a.isPinned) || a.idx - b.idx);
+
+        sectionsHtml.push(`
+          <div class="live-sport-header">
+            <span class="live-sport-title">${escapeHtml(league.label)}</span>
+            <span class="live-sport-count">● ${cards.length} Live</span>
+          </div>
+          ${cards.map(c => c.html).join("")}
+        `);
+      });
+
+      if (sectionsHtml.length === 0) {
+        contentEl.innerHTML = `<div class="empty">${searchQuery ? `No live events matched "${escapeHtml(searchQuery)}".` : "No events are currently live across any sport right now."}</div>`;
+        return;
+      }
+
+      contentEl.innerHTML = sectionsHtml.join("");
+      hydrateAllOpenYouTubeSlots();
+    }
+
+    async function loadAllLiveScores(silent = false) {
+      if (!silent) contentEl.innerHTML = `<div class="empty">Checking live events across all sports...</div>`;
+      const ordered = getOrderedLeagues();
+      const [results] = await Promise.all([
+        Promise.allSettled(
+          ordered.map(async league => {
+            const res = await fetch(getScoreboardUrl(league, true));
+            const data = await res.json();
+            return { league, events: data.events || [] };
+          })
+        ),
+        silent ? refreshOpenDrawerSummaries() : Promise.resolve()
+      ]);
+      lastAllLiveData = results.filter(r => r.status === "fulfilled").map(r => r.value);
+      renderAllLiveScoreboard();
+    }
+
     async function refreshOpenDrawerSummaries() {
       if (openDrawers.size === 0) return;
       const tasks = Array.from(openDrawers.keys()).map(key => {
@@ -3737,7 +3838,9 @@
     }
 
     function applySearchToCurrentView() {
-      if (currentView === "scores") {
+      if (currentLeague === "live-all") {
+        renderAllLiveScoreboard();
+      } else if (currentView === "scores") {
         if (currentLeague === "my-teams") renderCombinedScoreboard();
         else renderCurrentScoreboard();
       } else if (currentView === "standings") {
@@ -3756,7 +3859,9 @@
       renderFavChips();
       updateDateUI();
       updateCollegeFilterUI();
-      if (currentLeague === "my-teams") {
+      if (currentLeague === "live-all") {
+        await loadAllLiveScores(silent);
+      } else if (currentLeague === "my-teams") {
         if (currentView === "scores") await loadCombinedScores(silent);
         else if (currentView === "standings") await loadCombinedStandings(silent);
         else await loadCombinedNews(silent);
@@ -3931,7 +4036,7 @@
       e.preventDefault();
       const val = favInputEl.value.trim();
       if (!val) return;
-      const targetLeague = currentLeague === "my-teams" ? favLeagueSelectEl.value : currentLeague;
+      const targetLeague = (currentLeague === "my-teams" || currentLeague === "live-all") ? favLeagueSelectEl.value : currentLeague;
       toggleFavorite(targetLeague, null, val, [val]);
       favInputEl.value = "";
     });
@@ -3985,11 +4090,12 @@
 
     function refreshTodayScoresIfReady(minGapMs = 0) {
       if (document.hidden || isWatchingVideo()) return;
-      if (currentView !== "scores" || dateMode !== "today") return;
+      if (currentLeague !== "live-all" && (currentView !== "scores" || dateMode !== "today")) return;
       const now = Date.now();
       if (now - lastRefreshAt < minGapMs) return;
       lastRefreshAt = now;
-      if (currentLeague === "my-teams") loadCombinedScores(true);
+      if (currentLeague === "live-all") loadAllLiveScores(true);
+      else if (currentLeague === "my-teams") loadCombinedScores(true);
       else loadScores(true);
     }
 
