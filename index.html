@@ -1401,7 +1401,10 @@
 
     function extractBroadcasts(comp) {
       const names = new Set();
-      (comp?.broadcasts || []).forEach(b => (b.names || []).forEach(n => names.add(n)));
+      (comp?.broadcasts || []).forEach(b => {
+        if (Array.isArray(b.names)) b.names.forEach(n => names.add(n));
+        if (b.media?.shortName) names.add(b.media.shortName);
+      });
       (comp?.geoBroadcasts || []).forEach(gb => {
         if (gb.media?.shortName) names.add(gb.media.shortName);
       });
@@ -1554,6 +1557,8 @@
     const summaryCache = new Map();
     const recapCache = new Map();
     const espnLeagueNewsCache = new Map();
+    const teamScheduleCache = new Map();
+    const recentScoreboardCache = new Map();
     const standingsCache = new Map();
     const standingsRawCache = new Map();
     const cfbRankingsCache = new Map();
@@ -1642,7 +1647,7 @@
     let selectedStandingsGroup = "all";
     let searchQuery = "";
     let lastEvents = [];
-    let lastCombinedData = [];
+    let lastCombinedItems = [];
     let lastAllLiveData = [];
     let lastNewsArticles = [];
     let displayedNewsArticles = [];
@@ -2105,6 +2110,13 @@
       return dt.toLocaleDateString(undefined, { month: "short", day: "numeric" });
     }
 
+    function formatEventShortDate(isoStr) {
+      if (!isoStr) return "";
+      const dt = new Date(isoStr);
+      if (Number.isNaN(dt.getTime())) return "";
+      return dt.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+    }
+
     function getActiveDateParam(league) {
       if (league?.type === "leaderboard" && dateMode === "today") return "";
       return formatYYYYMMDD(getSelectedDateObj());
@@ -2123,8 +2135,9 @@
 
     function updateDateUI() {
       const isLiveAll = currentLeague === "live-all";
+      const isMyTeams = currentLeague === "my-teams";
       viewTabsRowEl.classList.toggle("hidden", isLiveAll);
-      dateBarEl.classList.toggle("hidden", isLiveAll || currentView !== "scores");
+      dateBarEl.classList.toggle("hidden", isLiveAll || isMyTeams || currentView !== "scores");
       statusFilterEl.classList.toggle("hidden", isLiveAll || currentView !== "scores");
 
       const showBracketToggle = !isLiveAll && currentView === "standings" && PLAYOFF_LEAGUES.has(currentLeague);
@@ -2321,9 +2334,7 @@
         renderAllLiveScoreboard();
       } else if (currentView === "scores") {
         if (currentLeague === "my-teams") {
-          const alreadyFetched = lastCombinedData.some(d => d.league.path === leaguePath);
-          if (!exists && !alreadyFetched) loadCombinedScores(false);
-          else renderCombinedScoreboard();
+          loadCombinedScores(false);
         } else if (lastEvents.length > 0) {
           renderCurrentScoreboard();
         }
@@ -2342,7 +2353,7 @@
       if (currentLeague === "live-all") {
         renderAllLiveScoreboard();
       } else if (currentView === "scores") {
-        if (currentLeague === "my-teams") renderCombinedScoreboard();
+        if (currentLeague === "my-teams") loadCombinedScores(false);
         else if (lastEvents.length > 0) renderCurrentScoreboard();
       } else if (currentView === "standings") {
         loadCurrentView(false);
@@ -3556,7 +3567,11 @@
     }
 
     /* ---------- SCOREBOARD CARDS ---------- */
-    function renderTeamCard(event, leaguePath, showLeaguePill = false) {
+    function getEventState(event) {
+      return event?.status?.type?.state || event?.competitions?.[0]?.status?.type?.state || "post";
+    }
+
+    function renderTeamCard(event, leaguePath, showLeaguePill = false, showEventDateOnFinal = false) {
       const comp = event.competitions?.[0];
       const competitors = comp?.competitors || [];
       const away = competitors.find(c => c.homeAway === "away") || competitors[0];
@@ -3579,10 +3594,22 @@
       ]);
       const isPinned = Boolean(awayFav || homeFav);
 
-      const state = event.status?.type?.state || "post";
-      const statusText = event.status?.type?.shortDetail || "";
+      const statusObj = event.status || comp?.status;
+      const state = statusObj?.type?.state || "post";
+      let statusText = statusObj?.type?.shortDetail || statusObj?.type?.detail || "";
       const isLive = state === "in";
       const isFinal = state === "post";
+
+      if (showEventDateOnFinal && isFinal && event.date) {
+        const evDate = new Date(event.date);
+        if (!Number.isNaN(evDate.getTime()) && formatLocalDateKey(evDate) !== formatLocalDateKey(new Date())) {
+          const shortDt = formatEventShortDate(event.date);
+          if (shortDt && !statusText.toLowerCase().includes(shortDt.toLowerCase())) {
+            statusText = `${statusText} · ${shortDt}`;
+          }
+        }
+      }
+
       const isFootball = leaguePath === "football/nfl" || leaguePath === "football/college-football";
       const sit = comp?.situation;
       const possTeamId = (isLive && isFootball && sit?.possession) ? String(sit.possession) : "";
@@ -3613,10 +3640,15 @@
         const teamId = c?.team?.id || "";
         const shortName = c?.team?.shortDisplayName || c?.team?.displayName || "TBD";
         const fullName = c?.team?.displayName || shortName;
+        const logoUrl = c?.team?.logo || c?.team?.logos?.[0]?.href || "";
         const isLoser = isFinal && c?.winner === false;
         const hasPoss = possTeamId && teamId && String(teamId) === possTeamId;
-        const scoreVal = state === "pre" ? "-" : String(c?.score ?? "-");
+        const rawScore = (c?.score !== null && typeof c?.score === "object")
+          ? (c.score.displayValue ?? c.score.value ?? "-")
+          : (c?.score ?? "-");
+        const scoreVal = state === "pre" ? "-" : String(rawScore);
         const isLongScore = scoreVal.length > 5;
+        const recSummary = c?.records?.[0]?.summary || c?.record?.[0]?.displayValue || "";
         return `
           <div class="team-row ${isLoser ? "loser" : ""}">
             <div class="team-info">
@@ -3629,11 +3661,11 @@
                 data-fav-full="${escapeHtml(fullName)}"
                 aria-label="Pin ${escapeHtml(shortName)}"
               >${starred ? "★" : "☆"}</button>
-              <img src="${c?.team?.logo || ""}" alt="" />
+              <img src="${escapeHtml(logoUrl)}" alt="" />
               ${rankHtml}
               <span class="team-name">${escapeHtml(shortName)}</span>
               ${hasPoss ? `<span class="poss-ball" title="Possession">🏈</span>` : ""}
-              <span class="record">${escapeHtml(c?.records?.[0]?.summary || "")}</span>
+              <span class="record">${escapeHtml(recSummary)}</span>
             </div>
             <div class="score ${isLongScore ? "score-long" : ""}">${escapeHtml(scoreVal)}</div>
           </div>
@@ -3643,6 +3675,7 @@
       return {
         isPinned,
         state,
+        eventTime: new Date(event.date || 0).getTime() || 0,
         html: `
           <div class="game-card clickable ${isPinned ? "pinned" : ""}" data-event-id="${escapeHtml(event.id)}" data-league="${leaguePath}" data-state="${state}" data-box-tab="${escapeHtml(openState?.tab || "")}">
             <div class="status-row">
@@ -3752,6 +3785,7 @@
       return {
         isPinned: pinnedItems.length > 0,
         state,
+        eventTime: new Date(event.date || 0).getTime() || 0,
         html: `
           <div class="game-card ${pinnedItems.length > 0 ? "pinned" : ""}" data-event-id="${escapeHtml(event.id)}" data-league="${leaguePath}" data-event-name="${escapeHtml(eventTitle)}" data-state="${state}">
             <div class="event-title">${escapeHtml(eventTitle)}</div>
@@ -3834,6 +3868,76 @@
       hydrateAllOpenSlots();
     }
 
+    /* ---------- MY TEAMS: LATEST RESULT OR LIVE GAME PER STARRED TEAM ---------- */
+    function eventMatchesFav(event, fav) {
+      const comps = event?.competitions?.[0]?.competitors || [];
+      return comps.some(c => matchesFav(fav, c?.team?.id, [
+        c?.team?.shortDisplayName, c?.team?.displayName, c?.team?.abbreviation, c?.team?.name
+      ]));
+    }
+
+    function pickBestEventForTeam(events) {
+      if (!events || events.length === 0) return null;
+
+      // 1. Live game always replaces any previous result
+      const liveEvents = events.filter(ev => getEventState(ev) === "in");
+      if (liveEvents.length > 0) return liveEvents[0];
+
+      // 2. Otherwise show the most recent completed game
+      const postEvents = events
+        .filter(ev => getEventState(ev) === "post")
+        .sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
+      if (postEvents.length > 0) return postEvents[0];
+
+      // 3. Fallback if no completed games exist yet: next upcoming game
+      const preEvents = events
+        .filter(ev => getEventState(ev) === "pre")
+        .sort((a, b) => new Date(a.date || 0) - new Date(b.date || 0));
+      return preEvents[0] || null;
+    }
+
+    async function fetchTeamScheduleCached(leaguePath, teamId, forceFresh = false) {
+      const key = `${leaguePath}:${teamId}`;
+      const cached = teamScheduleCache.get(key);
+      if (!forceFresh && cached && (Date.now() - cached.ts < 600000)) {
+        return cached.events;
+      }
+      try {
+        const res = await fetch(`https://site.api.espn.com/apis/site/v2/sports/${leaguePath}/teams/${teamId}/schedule`);
+        if (!res.ok) return [];
+        const data = await res.json();
+        const events = data.events || [];
+        teamScheduleCache.set(key, { ts: Date.now(), events });
+        return events;
+      } catch {
+        return [];
+      }
+    }
+
+    async function fetchRecentLeagueScoreboardCached(league, forceFresh = false) {
+      const cached = recentScoreboardCache.get(league.path);
+      if (!forceFresh && cached && (Date.now() - cached.ts < 600000)) {
+        return cached.events;
+      }
+      try {
+        const end = new Date();
+        const start = new Date();
+        start.setDate(start.getDate() - 14);
+        const base = `https://site.api.espn.com/apis/site/v2/sports/${league.path}/scoreboard`;
+        const params = new URLSearchParams(league.queryParams || "");
+        params.set("dates", `${formatYYYYMMDD(start)}-${formatYYYYMMDD(end)}`);
+        params.set("limit", "400");
+        const res = await fetch(`${base}?${params.toString()}`);
+        if (!res.ok) return [];
+        const data = await res.json();
+        const events = data.events || [];
+        recentScoreboardCache.set(league.path, { ts: Date.now(), events });
+        return events;
+      } catch {
+        return [];
+      }
+    }
+
     function renderCombinedScoreboard() {
       const activeLeagues = getActiveFavLeagues();
       if (activeLeagues.length === 0) {
@@ -3843,41 +3947,120 @@
       }
 
       const matchedCards = [];
-      const quietLeagues = [];
-
-      lastCombinedData.forEach(({ league, events }) => {
-        if (getLeagueFavs(league.path).length === 0) return;
-        let foundInLeague = false;
-        events.filter(ev => isEventOnSelectedDate(ev, league)).forEach(ev => {
-          const card = league.type === "leaderboard" ? renderLeaderboardCard(ev, league.path, true) : renderTeamCard(ev, league.path, true);
-          if (card.isPinned && card.html) {
-            matchedCards.push(card);
-            foundInLeague = true;
-          }
-        });
-        if (!foundInLeague) quietLeagues.push(league.label);
+      lastCombinedItems.forEach(({ league, event }) => {
+        const card = league.type === "leaderboard"
+          ? renderLeaderboardCard(event, league.path, true)
+          : renderTeamCard(event, league.path, true, true);
+        if (card.isPinned && card.html) {
+          matchedCards.push(card);
+        }
       });
 
       updateStatusCounts(matchedCards);
       const filtered = filterCardsByStatus(matchedCards);
-      filtered.sort((a, b) => getStatePriority(a.state) - getStatePriority(b.state));
+
+      // Sort: Live first, then most recent completed results, then upcoming
+      const myTeamsPriority = (st) => (st === "in" ? 0 : st === "post" ? 1 : 2);
+      filtered.sort((a, b) => myTeamsPriority(a.state) - myTeamsPriority(b.state) || b.eventTime - a.eventTime);
 
       if (filtered.length === 0) {
         const msg = statusFilter === "live"
           ? "None of your pinned teams are currently live."
           : statusFilter === "final"
-            ? "None of your pinned teams have finished yet on this date."
+            ? "No recent finished results found for your pinned teams."
             : searchQuery
               ? `No pinned games matched "${escapeHtml(searchQuery)}".`
-              : "None of your pinned teams or players have an event on this date.";
+              : "No recent results found for your pinned teams or players yet.";
         contentEl.innerHTML = `<div class="empty">${msg}</div>`;
         return;
       }
 
-      const quietHtml = !searchQuery && statusFilter === "all" && quietLeagues.length > 0
-        ? `<div class="quiet-note">No games on this date for your pins in: ${quietLeagues.join(", ")}</div>` : "";
-      contentEl.innerHTML = filtered.map(c => c.html).join("") + quietHtml;
+      contentEl.innerHTML = filtered.map(c => c.html).join("");
       hydrateAllOpenSlots();
+    }
+
+    async function loadCombinedScores(silent = false) {
+      const activeLeagues = getActiveFavLeagues();
+      if (activeLeagues.length === 0) {
+        lastCombinedItems = [];
+        renderCombinedScoreboard();
+        return;
+      }
+      if (!silent) contentEl.innerHTML = `<div class="empty">Loading latest results for your pinned teams...</div>`;
+
+      // Always fetch today's scoreboard for each active league so live games appear immediately
+      const [todayResults] = await Promise.all([
+        Promise.allSettled(
+          activeLeagues.map(async league => {
+            const res = await fetch(getScoreboardUrl(league, true));
+            const data = await res.json();
+            return { league, events: data.events || [] };
+          })
+        ),
+        silent ? refreshOpenDrawerSummaries() : Promise.resolve()
+      ]);
+
+      const todayByLeague = new Map();
+      todayResults.forEach(r => {
+        if (r.status === "fulfilled") todayByLeague.set(r.value.league.path, r.value.events);
+      });
+
+      const resolvedItems = [];
+      const seenEventKeys = new Set();
+      const addUniqueEvent = (league, event) => {
+        if (!event) return;
+        const key = `${league.path}:${event.id}`;
+        if (seenEventKeys.has(key)) return;
+        seenEventKeys.add(key);
+        resolvedItems.push({ league, event });
+      };
+
+      const extraJobs = [];
+
+      activeLeagues.forEach(league => {
+        const todayEvents = todayByLeague.get(league.path) || [];
+
+        if (league.type === "leaderboard") {
+          todayEvents.forEach(ev => addUniqueEvent(league, ev));
+          return;
+        }
+
+        const favs = getLeagueFavs(league.path);
+        favs.forEach(fav => {
+          const todayMatches = todayEvents.filter(ev => eventMatchesFav(ev, fav));
+
+          // If the team is LIVE right now, use the rich live scoreboard event immediately
+          const liveNow = todayMatches.find(ev => getEventState(ev) === "in");
+          if (liveNow) {
+            addUniqueEvent(league, liveNow);
+            return;
+          }
+
+          // If the team already finished a game today, use today's rich scoreboard event
+          const finishedToday = todayMatches.find(ev => getEventState(ev) === "post");
+          if (finishedToday) {
+            addUniqueEvent(league, finishedToday);
+            return;
+          }
+
+          // Otherwise look up the team's latest completed result (or live/upcoming fallback)
+          extraJobs.push((async () => {
+            let candidates = [];
+            if (fav.id) {
+              candidates = await fetchTeamScheduleCached(league.path, fav.id, false);
+            } else {
+              const recent = await fetchRecentLeagueScoreboardCached(league, false);
+              candidates = recent.filter(ev => eventMatchesFav(ev, fav));
+            }
+            const best = pickBestEventForTeam(candidates) || todayMatches[0] || null;
+            if (best) addUniqueEvent(league, best);
+          })());
+        });
+      });
+
+      await Promise.allSettled(extraJobs);
+      lastCombinedItems = resolvedItems;
+      renderCombinedScoreboard();
     }
 
     /* ---------- ALL LIVE EVENTS BROKEN DOWN BY SPORT ---------- */
@@ -3964,28 +4147,6 @@
       } catch {
         if (!silent) contentEl.innerHTML = `<div class="empty">Could not load scores. Try refreshing.</div>`;
       }
-    }
-
-    async function loadCombinedScores(silent = false) {
-      const activeLeagues = getActiveFavLeagues();
-      if (activeLeagues.length === 0) {
-        lastCombinedData = [];
-        renderCombinedScoreboard();
-        return;
-      }
-      if (!silent) contentEl.innerHTML = `<div class="empty">Loading your pinned teams...</div>`;
-      const [results] = await Promise.all([
-        Promise.allSettled(
-          activeLeagues.map(async league => {
-            const res = await fetch(getScoreboardUrl(league));
-            const data = await res.json();
-            return { league, events: data.events || [] };
-          })
-        ),
-        silent ? refreshOpenDrawerSummaries() : Promise.resolve()
-      ]);
-      lastCombinedData = results.filter(r => r.status === "fulfilled").map(r => r.value);
-      renderCombinedScoreboard();
     }
 
     /* ---------- MULTI-SOURCE RSS NEWS (OPENS IN-APP) ---------- */
@@ -4131,6 +4292,8 @@
       articleBodyCache.clear();
       recapCache.clear();
       espnLeagueNewsCache.clear();
+      teamScheduleCache.clear();
+      recentScoreboardCache.clear();
       lastRefreshAt = Date.now();
       try {
         await loadCurrentView(true);
@@ -4347,12 +4510,17 @@
 
     function refreshTodayScoresIfReady(minGapMs = 0) {
       if (document.hidden || isWatchingVideo()) return;
-      if (currentLeague !== "live-all" && (currentView !== "scores" || dateMode !== "today")) return;
+      const isLiveAll = currentLeague === "live-all";
+      const isMyTeamsScores = currentLeague === "my-teams" && currentView === "scores";
+      const isLeagueTodayScores = currentLeague !== "my-teams" && currentLeague !== "live-all" && currentView === "scores" && dateMode === "today";
+      if (!isLiveAll && !isMyTeamsScores && !isLeagueTodayScores) return;
+
       const now = Date.now();
       if (now - lastRefreshAt < minGapMs) return;
       lastRefreshAt = now;
-      if (currentLeague === "live-all") loadAllLiveScores(true);
-      else if (currentLeague === "my-teams") loadCombinedScores(true);
+
+      if (isLiveAll) loadAllLiveScores(true);
+      else if (isMyTeamsScores) loadCombinedScores(true);
       else loadScores(true);
     }
 
